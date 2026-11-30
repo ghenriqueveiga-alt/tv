@@ -1,7 +1,3 @@
-# Repositorios separados (commitados cada um na sua branch)
-tv-backend/
-tv-frontend/
-
 # IDE e arquivos locais
 .idea/
 *.iml

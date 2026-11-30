@@ -1,0 +1,22 @@
+<header class="fixed top-0 left-0 right-0 z-30 flex items-center px-6 py-3"
+     [style.--g-surface]="cores()?.surface"
+     [style.--g-border]="cores()?.border"
+     [style.--g-text]="cores()?.text"
+     [style.--g-accent]="cores()?.accent"
+     [style.--g-surface-2]="cores()?.surface2"
+     [style.--g-text-muted]="cores()?.textMuted"
+     [style.--g-text-dim]="cores()?.textDim"
+     [style.--g-hover]="cores()?.hover">
+  <div class="flex items-center gap-6 w-[30%]">
+    <app-logo />
+    <app-menu />
+  </div>
+  <div class="flex-1 flex justify-center">
+    <app-searchbar />
+  </div>
+  <div class="flex items-center gap-4 w-[30%] justify-end">
+    <app-account-icon />
+    <app-favorites-icon />
+    <app-cart-icon />
+  </div>
+</header>

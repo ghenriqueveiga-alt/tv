@@ -1,0 +1,410 @@
+<div class="tv-room" [class.tile-mode]="tileMode()"
+     [style.--tv-viewport-height]="alturaViewport() + 'px'">
+
+  <div class="ao-vivo-main">
+
+  <div class="tv-stage">
+
+    @if (loading()) {
+      <div class="tv-set">
+        <div class="tv-bezel-top"></div>
+        <div class="tv-screen tv-center">
+          <div class="inline-flex items-center gap-3">
+            <div class="w-5 h-5 border-2 border-red-400 border-t-transparent rounded-full animate-spin"></div>
+            <span class="text-sm text-gray-400 font-medium">Sintonizando...</span>
+          </div>
+        </div>
+        <div class="tv-bezel-bottom"></div>
+      </div>
+  } @else if (!currentBloco()) {
+      <div class="tv-set">
+        <div class="tv-bezel-top"></div>
+        <div class="tv-screen tv-center tv-static">
+          <span class="text-5xl block mb-3">📺</span>
+          <p class="text-lg font-bold tracking-widest">SEM SINAL</p>
+          <p class="text-sm text-gray-500 mt-1">Nenhum programa no ar agora</p>
+          <p class="text-xs text-gray-600 mt-1 font-mono">{{ nowTimeFormatted }} &middot; {{ currentFaixa }}</p>
+        </div>
+        <div class="tv-bezel-bottom"></div>
+      </div>
+  } @else {
+
+      <div class="tv-viewport">
+      <!-- TV SET -->
+      <div class="tv-set">
+        <div class="tv-bezel-top"></div>
+
+        <!-- 3 QR codes de cada lado, com a mesma altura da tela da televisão -->
+        <div class="qr-rail qr-rail-left" aria-label="Doações por cripto — esquerda">
+          @for (coin of qrEsquerda; track coin.key) {
+            <button type="button" class="qr-card" [style.--coin]="coin.color"
+                    (click)="aoClicarQr(coin)"
+                    [attr.title]="'Abrir carteira ou copiar endereço: ' + coin.name">
+              <span class="qr-coin">
+                <span class="qr-dot"></span>{{ coin.symbol }}
+                <span class="qr-coin-name">{{ coin.name }}</span>
+              </span>
+              @if (qrDataUrl(coin.address); as url) {
+                <img class="qr-img" [src]="url" [alt]="'QR code ' + coin.name" />
+              } @else {
+                <span class="qr-placeholder">{{ coin.address ? 'AGUARDE' : 'EM BREVE' }}</span>
+              }
+              <span class="qr-copy">{{ copiedAddress() === coin.key ? 'COPIADO!' : enderecoCurto(coin) }}</span>
+            </button>
+          }
+        </div>
+
+        <div #playerWrap class="tv-screen select-none" (contextmenu)="$event.preventDefault()" (pointermove)="onScreenPointerMove($event)" (pointerleave)="onScreenPointerLeave($event)" (click)="onScreenClick($event)" [class.hide-cursor]="isFullscreen() && !showFsUi()">
+
+          @if (videoUrl()) {
+            <video
+              #videoPlayer
+              [src]="videoUrl()"
+              (loadeddata)="onVideoLoaded()"
+              (loadstart)="videoLoading.set(true)"
+              (canplay)="onVideoCanPlay()"
+              (playing)="onPlayState(true)"
+              (pause)="onPauseBlocked()"
+              (ended)="onVideoEnded()"
+              (seeking)="onSeeking()"
+              (play)="onPlayState(true)"
+              (error)="onVideoError()"
+              preload="metadata"
+              playsinline
+              class="tv-video"></video>
+          } @else if (!videoUrl()) {
+            <div class="tv-center">
+              <div class="w-6 h-6 border-2 border-red-400 border-t-transparent rounded-full animate-spin"></div>
+            </div>
+          }
+
+          @if (videoLoading() && !videoError()) {
+            <div class="tv-center tv-overlay">
+              <div class="w-5 h-5 border-2 border-red-400 border-t-transparent rounded-full animate-spin"></div>
+            </div>
+          } @else if (videoError()) {
+            <div class="tv-center tv-overlay">
+              <span class="text-5xl block mb-2">⚠️</span>
+              <p class="text-yellow-400">{{ videoError() }}</p>
+              <p class="text-xs text-gray-500 mt-1">tentando reconectar…</p>
+            </div>
+          }
+
+        @if (freeGapActive) {
+          @let prox = blocoProximoSlate;
+          @let gap = freeGapSec;
+          <div class="free-countdown-overlay">
+            <div class="tv-scroll">
+              <span class="text-5xl block mb-2">⏳</span>
+              @if (propagandaActive) {
+                <p class="text-sm text-yellow-400 uppercase tracking-widest font-semibold">Propaganda</p>
+                <p class="text-4xl font-mono font-bold text-yellow-400 my-1">{{ formatTime(propagandaSec) }}</p>
+                <p class="text-xs text-gray-500">{{ propagandaAtual?.aNome }}<span class="prop-count"> · {{ propagandaLabel }}</span></p>
+              } @else {
+                <p class="text-sm text-gray-400 uppercase tracking-widest font-semibold">Tempo livre</p>
+                <p class="text-4xl font-mono font-bold text-yellow-400 my-1">{{ formatTime(tempoLivreSec) }}</p>
+                <p class="text-xs text-gray-500 slate-gap-hint">fim do bloco atual + início do próximo</p>
+              }
+              <div class="slate slate-next">
+                <p class="slate-kicker">A seguir</p>
+                @if (prox) {
+                  <p class="slate-title">{{ prox.aPrograma?.aNome }} <span class="slate-hora">{{ prox.aHorario?.substring(0, 5) }}</span></p>
+                } @else {
+                  <p class="slate-title">Fim da grade de hoje</p>
+                }
+                @if (episodioProximoSlate; as ep) {
+                  <p class="slate-ep">
+                    @if (ep.aTemporada) {
+                      <span class="font-mono font-bold">T{{ ep.aTemporada.toString().padStart(2, '0') }}</span>
+                    }
+                    @if (ep.aNumero) {
+                      <span class="font-mono font-bold">E{{ ep.aNumero.toString().padStart(2, '0') }}</span>
+                    }
+                    @if (ep.aTitulo) {
+                      <span class="ml-1">{{ ep.aTitulo }}</span>
+                    }
+                  </p>
+                }
+                <p class="slate-sub"><span class="font-mono font-bold text-yellow-300">{{ formatTime(gap) }}</span> de intervalo antes de <span class="font-bold text-white">{{ prox?.aPrograma?.aNome ?? '' }}</span> começar</p>
+              </div>
+            </div>
+          </div>
+        } @else if (!videoUrl()) {
+          <div class="tv-center">
+            <div class="w-6 h-6 border-2 border-red-400 border-t-transparent rounded-full animate-spin"></div>
+          </div>
+        }
+
+        <!-- OSD -->
+        <div class="osd-top" [class.fs-hidden]="uiHidden()">
+          <div class="osd-left">
+            <span class="osd-ch">{{ channelNumber }}</span>
+            <div class="min-w-0">
+              <p class="osd-prog">{{ liveDisplayNome }}</p>
+              <p class="osd-sub">{{ currentBloco()?.aHorario?.substring(0, 5) }} &middot; {{ currentFaixa }} &middot; {{ isReprise() ? 'Reprise' : 'Inédito' }}</p>
+            </div>
+          </div>
+          <div class="osd-right">
+            <span class="osd-clock">{{ nowTimeFormatted }}</span>
+          </div>
+        </div>
+        <div class="tv-scanlines"></div>
+
+        <!-- Só no tile do mosaico: som por tile (um por vez, coordenação
+             fica com o mosaico). stopPropagation: sem ele o clique navega. -->
+        @if (tileMode()) {
+          <button type="button" class="tile-som" (click)="alternarSomTile($event)"
+                  [title]="isMuted() ? 'Ligar som' : 'Desligar som'"
+                  [attr.aria-label]="isMuted() ? 'Ligar som' : 'Desligar som'">
+            {{ isMuted() ? '🔇' : '🔊' }}
+          </button>
+        }
+
+        <div class="live-controls" [class.fs-hidden]="uiHidden()">
+          <span class="live-badge"><span class="live-dot"></span>AO VIVO</span>
+          <div class="flex-1"></div>
+          <button (click)="toggleMute()" class="live-btn" aria-label="Mudo">{{ isMuted() ? '🔇' : '🔊' }}</button>
+          <input type="range" min="0" max="1" step="0.05" [value]="volume()" (input)="onVolumeInput($event)" class="live-volume" aria-label="Volume" />
+          @if (!tileMode() && auth.isAdmin()) {
+            <select class="live-quality" [value]="playerQuality.config().aCodigo"
+                    (change)="alterarQualidade($event)"
+                    aria-label="Qualidade do vídeo"
+                    title="Qualidade do vídeo para todos os espectadores">
+              <option value="baixo">baixo</option>
+              <option value="medio">médio</option>
+              <option value="alto">alto (HD)</option>
+            </select>
+          }
+          <button (click)="toggleFullscreen()" class="live-btn" aria-label="Tela cheia">⛶</button>
+        </div>
+      </div>
+
+        <div class="qr-rail qr-rail-right" aria-label="Doações por cripto — direita">
+          @for (coin of qrDireita; track coin.key) {
+            <button type="button" class="qr-card" [style.--coin]="coin.color"
+                    (click)="aoClicarQr(coin)"
+                    [attr.title]="'Abrir carteira ou copiar endereço: ' + coin.name">
+              <span class="qr-coin">
+                <span class="qr-dot"></span>{{ coin.symbol }}
+                <span class="qr-coin-name">{{ coin.name }}</span>
+              </span>
+              @if (qrDataUrl(coin.address); as url) {
+                <img class="qr-img" [src]="url" [alt]="'QR code ' + coin.name" />
+              } @else {
+                <span class="qr-placeholder">{{ coin.address ? 'AGUARDE' : 'EM BREVE' }}</span>
+              }
+              <span class="qr-copy">{{ copiedAddress() === coin.key ? 'COPIADO!' : enderecoCurto(coin) }}</span>
+            </button>
+          }
+        </div>
+
+        <!-- Chat: quarta coluna, à direita dos QR codes (desktop). No celular
+             uma segunda instância aparece abaixo do título do anime. -->
+        <app-tv-chat class="chat-desktop" />
+
+      </div><!-- /tv-set -->
+
+      </div><!-- /tv-viewport -->
+
+      <!-- EPG BAR -->
+      <div class="epg-bar">
+        <div class="epg-card epg-now">
+          @if (linhaService.slot()) {
+            <p class="epg-kicker now">◉ Linha &middot; {{ linhaDiaAbrev }} {{ linhaService.slot() }}</p>
+          } @else {
+            <p class="epg-kicker now">● Agora &middot; {{ currentBloco()!.aHorario?.substring(0, 5) }}</p>
+          }
+          <div class="flex items-center gap-3 mt-1.5">
+            @if (capaUrl) {
+              <img [src]="capaUrl" [alt]="liveDisplayNome" class="w-12 h-16 rounded-md object-cover border border-gray-700 shrink-0" />
+            }
+            <div class="min-w-0">
+              <p class="text-sm font-bold text-white truncate">{{ liveDisplayNome }}</p>
+              @if (currentEpisodio()) {
+                <p class="text-xs text-gray-400 truncate">
+                  @if (currentEpisodio()!.aTemporada) { T{{ currentEpisodio()!.aTemporada!.toString().padStart(2, '0') }} }
+                  @if (currentEpisodio()!.aNumero) { E{{ currentEpisodio()!.aNumero!.toString().padStart(2, '0') }} }
+                  @if (currentEpisodio()!.aTitulo) { <span class="ml-1">{{ currentEpisodio()!.aTitulo }}</span> }
+                </p>
+              }
+              <p class="text-[11px] text-gray-500 font-mono mt-0.5">
+                @if (waitSeconds() > 0) {
+                  Aguardando {{ formatTime(waitSeconds()) }}
+                } @else {
+                  {{ formatTime(liveElapsed) }} ao vivo
+                }
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- No celular o chat fica imediatamente abaixo do bloco "Agora". -->
+      <app-tv-chat class="chat-mobile" />
+
+      <!-- INFO GRID -->
+      <div class="tv-below">
+      <div class="tv-info-grid">
+        <section class="info-card" #infoSection>
+          <p class="info-title">Sobre o programa</p>
+          <div class="flex flex-col sm:flex-row gap-4">
+            @if (capaUrl) {
+              <img [src]="capaUrl" [alt]="liveDisplayNome" class="w-full sm:w-40 rounded-xl object-cover border border-gray-700 shrink-0" />
+            }
+            <div class="min-w-0 flex-1">
+              <h2 class="text-xl font-bold text-white leading-tight">{{ liveDisplayNome }}</h2>
+              @if (programaDetalhe()?.aTituloAlternativo) {
+                <p class="text-xs text-gray-400 mt-0.5">{{ programaDetalhe()!.aTituloAlternativo }}</p>
+              }
+
+              <div class="flex flex-wrap items-center gap-1.5 mt-2">
+                @if (programaDetalhe()?.aClassificacaoEtariaDesc) {
+                  <span class="text-[11px] font-bold px-1.5 py-0.5 rounded" [class]="classificacaoBadgeClass(programaDetalhe()?.aClassificacaoEtariaDesc)">{{ programaDetalhe()!.aClassificacaoEtariaDesc }}</span>
+                }
+                @if (programaDetalhe()?.aTemporadas) {
+                  <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-gray-700 text-gray-200">{{ programaDetalhe()!.aTemporadas }} temp.</span>
+                }
+                @if (programaDetalhe()?.aTipoCode) {
+                  <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-gray-700 text-gray-200">{{ programaDetalhe()!.aTipoCode }}</span>
+                }
+                @if (currentBloco()!.aGrade) {
+                  <span class="text-[11px] font-semibold px-2 py-2 rounded-full bg-blue-900/50 border border-blue-700 text-blue-200">{{ currentBloco()!.aGrade!.aNome }}</span>
+                }
+                <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-gray-700 text-gray-200">{{ isReprise() ? 'Reprise' : 'Inédito' }}</span>
+              </div>
+              @if (programaDetalhe()?.aGeneros?.length) {
+                <div class="flex flex-wrap gap-1.5 mt-2">
+                  @for (g of programaDetalhe()!.aGeneros!; track g.aId) {
+                    <span class="text-[11px] px-2 py-0.5 rounded-full bg-purple-900/50 border border-purple-700 text-purple-200">{{ g.aNome }}</span>
+                  }
+                </div>
+              }
+              <div class="mt-3">
+                @if (programaDetalhe()?.aSinopse) {
+                  <p class="text-xs text-gray-300 leading-relaxed">{{ programaDetalhe()!.aSinopse }}</p>
+                } @else if (programaErro()) {
+                  <p class="text-xs text-gray-600 italic">Nǜo foi possivel carregar a sinopse.</p>
+                } @else if (programaDetalhe()) {
+                  <p class="text-xs text-gray-600 italic">Sinopse nǜo disponivel para este programa.</p>
+                } @else {
+                  <p class="text-xs text-gray-600 italic">Carregando sinopse...</p>
+                }
+              </div>
+            </div>
+          </div>
+
+          @if (currentEpisodio()) {
+            <div class="ep-box">
+              <p class="text-[11px] text-gray-500 uppercase tracking-wider mb-1.5">Episódio em exibição</p>
+              <p class="text-sm text-gray-200">
+                @if (currentEpisodio()!.aTemporada) {
+                  <span class="text-purple-400 font-mono font-bold">T{{ currentEpisodio()!.aTemporada!.toString().padStart(2, '0') }}</span>
+                }
+                @if (currentEpisodio()!.aNumero) {
+                  <span class="text-blue-400 font-mono font-bold">E{{ currentEpisodio()!.aNumero!.toString().padStart(2, '0') }}</span>
+                }
+                @if (currentEpisodio()!.aTitulo) {
+                  <span class="ml-1 font-semibold">{{ currentEpisodio()!.aTitulo }}</span>
+                }
+              </p>
+              @if (currentEpisodio()!.aDuracao) {
+                <p class="text-[11px] text-gray-500 mt-1 font-mono">Duração {{ currentEpisodio()!.aDuracao }}</p>
+              }
+            </div>
+          }
+
+          @if (programaDetalhe()) {
+            <div class="fact-grid">
+              @if (programaDetalhe()!.aEstudio) {
+                <div class="fact"><span>Estúdio</span><span>{{ programaDetalhe()!.aEstudio }}</span></div>
+              }
+              @if (programaDetalhe()!.aDiretor) {
+                <div class="fact"><span>Diretor</span><span>{{ programaDetalhe()!.aDiretor }}</span></div>
+              }
+              @if (programaDetalhe()!.aRedeOriginal) {
+                <div class="fact"><span>Rede original</span><span>{{ programaDetalhe()!.aRedeOriginal }}</span></div>
+              }
+              @if (programaDetalhe()!.aTemporadaOriginal) {
+                <div class="fact"><span>Temporada original</span><span>{{ programaDetalhe()!.aTemporadaOriginal }}</span></div>
+              }
+              @if (programaDetalhe()!.aTipoExibicaoDesc) {
+                <div class="fact"><span>Tipo de exibição</span><span>{{ programaDetalhe()!.aTipoExibicaoDesc }}</span></div>
+              }
+              @if (programaDetalhe()!.aLancamento) {
+                <div class="fact"><span>Lançamento</span><span>{{ programaDetalhe()!.aLancamento }}</span></div>
+              }
+              @if (programaDetalhe()!.aEncerramento) {
+                <div class="fact"><span>Encerramento</span><span>{{ programaDetalhe()!.aEncerramento }}</span></div>
+              }
+              @if (programaDetalhe()!.aAudioIdiomas) {
+                <div class="fact"><span>Áudio</span><span>{{ programaDetalhe()!.aAudioIdiomas }}</span></div>
+              }
+              @if (programaDetalhe()!.aLegendasDisponiveis) {
+                <div class="fact"><span>Legendas</span><span>{{ programaDetalhe()!.aLegendasDisponiveis }}</span></div>
+              }
+              @if (programaDetalhe()!.aSiteOficial) {
+                <div class="fact"><span>Site oficial</span><a [href]="programaDetalhe()!.aSiteOficial!" target="_blank" class="text-blue-400 hover:underline truncate">{{ programaDetalhe()!.aSiteOficial }}</a></div>
+              }
+            </div>
+          }
+        </section>
+
+        <aside class="flex flex-col gap-4">
+          <div class="info-card">
+            <p class="info-title">Transmissão</p>
+            <div class="space-y-2">
+              <div class="flex justify-between text-xs">
+                <span class="text-gray-500">Canal</span>
+                <span class="text-gray-300 font-mono">CH {{ channelNumber }}</span>
+              </div>
+              <div class="flex justify-between text-xs">
+                <span class="text-gray-500">Horário</span>
+                <span class="text-gray-300 font-mono">{{ currentBloco()!.aHorario }}</span>
+              </div>
+              <div class="flex justify-between text-xs">
+                <span class="text-gray-500">Faixa</span>
+                <span class="text-gray-300">{{ currentFaixa }}</span>
+              </div>
+              <div class="flex justify-between text-xs">
+                <span class="text-gray-500">Tipo</span>
+                <span class="text-gray-300">{{ isReprise() ? 'Reprise' : 'Inédito' }}</span>
+              </div>
+              <div class="flex justify-between text-xs">
+                <span class="text-gray-500">Posição</span>
+                @if (waitSeconds() > 0) {
+                  <span class="text-yellow-400 font-mono">Aguardando {{ formatTime(waitSeconds()) }}</span>
+                } @else {
+                  <span class="text-gray-300 font-mono">{{ formatTime(liveElapsed) }} ao vivo</span>
+                }
+              </div>
+            </div>
+          </div>
+
+          <div class="info-card fill-card">
+            <p class="info-title">Próximos</p>
+            <div #fillList class="space-y-1 fill-list">
+              @for (bloco of upcomingBlocos; track bloco.aId) {
+                <div class="flex items-center gap-2 text-xs py-1 px-2 rounded"
+                     [class.bg-blue-900/30]="bloco.aId === currentBloco()?.aId"
+                     [class.border]="bloco.aId === currentBloco()?.aId"
+                     [class.border-blue-700]="bloco.aId === currentBloco()?.aId">
+                  <span class="text-gray-500 font-mono w-10 shrink-0">{{ bloco.aHorario?.substring(0, 5) }}</span>
+                  <span class="text-gray-300 truncate">{{ bloco.aPrograma?.aNome }}</span>
+                </div>
+              }
+            </div>
+          </div>
+        </aside>
+      </div><!-- /tv-info-grid -->
+      </div><!-- /tv-below -->
+
+  }
+
+  </div><!-- /tv-stage -->
+
+  @if (avisoCarteira()) {
+    <div class="metamask-toast" role="status">{{ avisoCarteira() }}</div>
+  }
+
+  </div><!-- /ao-vivo-main -->
+</div>
