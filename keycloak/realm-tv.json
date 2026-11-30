@@ -1,0 +1,100 @@
+{
+  "realm": "tv",
+  "enabled": true,
+  "displayName": "HVS TV",
+  "displayNameHtml": "<div class=\"kc-logo-text\"><span>HVS TV</span></div>",
+  "loginTheme": "tv-login",
+  "internationalizationEnabled": true,
+  "defaultLocale": "pt-BR",
+  "supportedLocales": ["pt-BR", "en"],
+  "registrationAllowed": true,
+  "resetPasswordAllowed": true,
+  "sslRequired": "external",
+  "requiredActions": [
+    {
+      "alias": "VERIFY_EMAIL",
+      "name": "Verify Email",
+      "enabled": false,
+      "defaultAction": false
+    },
+    {
+      "alias": "UPDATE_PASSWORD",
+      "name": "Update Password",
+      "enabled": false,
+      "defaultAction": false
+    }
+  ],
+  "roles": {
+    "realm": [
+      {
+        "name": "admin",
+        "description": "Administrador"
+      },
+      {
+        "name": "user",
+        "description": "Usuario comum"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "tv-frontend",
+      "name": "Frontend TV (public)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": [
+        "*"
+      ],
+      "webOrigins": [
+        "*"
+      ],
+      "attributes": {
+        "post.logout.redirect.uris": "+"
+      }
+    },
+    {
+      "clientId": "tv-backend",
+      "name": "Backend TV (service account)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "tv-backend-secret",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false
+    }
+  ],
+  "users": [
+    {
+      "username": "admin",
+      "enabled": true,
+      "firstName": "Administrador",
+      "email": "admin@tv.local",
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "admin",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "admin",
+        "user"
+      ]
+    },
+    {
+      "username": "service-account-clients-tv-backend",
+      "enabled": true,
+      "serviceAccountClientId": "tv-backend",
+      "clientRoles": {
+        "realm-management": [
+          "realm-admin"
+        ]
+      }
+    }
+  ]
+}

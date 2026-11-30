@@ -1,0 +1,823 @@
+/* HVS TV - login/cadastro Keycloak no esquema da pagina "Gerenciar Usuarios"
+   (Tailwind: bg-gray-50, card branco rounded-2xl, blue-600, inputs gray-300) */
+
+/* fundo gray-50 (mesmo claro do admin; ignora dark mode do sistema) */
+html.login-pf body#keycloak-bg,
+html.pf-v5-theme-dark.login-pf body#keycloak-bg {
+  background: #f9fafb;
+  min-height: 100vh;
+}
+
+.pf-v5-c-login__container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+  padding-top: clamp(24px, 8vh, 72px);
+  padding-bottom: 48px;
+}
+
+/* logo centralizado acima do card */
+.pf-v5-c-login__header {
+  width: min(420px, calc(100% - 32px));
+  margin-bottom: 20px;
+  border: 0;
+  text-align: center;
+}
+.pf-v5-c-login__header .kc-logo-text span {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: #111827;
+  white-space: nowrap;
+}
+.pf-v5-c-login__header .kc-logo-text span::before {
+  content: "\1F4FA\00a0 ";
+}
+
+/* card: bg-white border-gray-200 rounded-2xl shadow-sm */
+.pf-v5-c-login__main,
+html.pf-v5-theme-dark .pf-v5-c-login__main {
+  width: min(420px, calc(100% - 32px));
+  margin-left: auto;
+  margin-right: auto;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  padding: 32px;
+}
+
+/* titulo: text-2xl font-bold gray-900 */
+.pf-v5-c-login__main-header {
+  display: block;
+  margin-bottom: 20px;
+  border: 0;
+  padding: 0;
+}
+.pf-v5-c-login__main-header .pf-v5-c-login__main-header-band {
+  margin-bottom: 12px;
+}
+#kc-page-title,
+html.pf-v5-theme-dark #kc-page-title {
+  margin: 0;
+  color: #111827;
+  font-weight: 700;
+  font-size: 1.5rem;
+}
+
+/* formulario full-width como no admin */
+#kc-content-wrapper,
+#kc-form,
+#kc-form-wrapper,
+.pf-v5-c-form,
+.pf-v5-c-login__main-body,
+html.pf-v5-theme-dark .pf-v5-c-login__main-body {
+  width: 100%;
+  max-width: none;
+  margin-left: 0;
+  margin-right: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+.pf-v5-c-form__group,
+html.pf-v5-theme-dark .pf-v5-c-form__group {
+  padding-left: 0;
+  padding-right: 0;
+  margin-left: 0;
+  margin-right: 0;
+  margin-bottom: 16px;
+}
+
+/* labels: text-sm font-medium gray-700 acima do input (sem flutuar na borda) */
+.pf-v5-c-form__label,
+html.pf-v5-theme-dark .pf-v5-c-form__label {
+  position: static;
+  padding: 0;
+  margin-bottom: 6px;
+}
+.pf-v5-c-form__label .pf-v5-c-form__label-text,
+html.pf-v5-theme-dark .pf-v5-c-form__label .pf-v5-c-form__label-text {
+  color: #374151;
+  font-weight: 500;
+  background: transparent;
+  transform: none;
+  display: inline-block;
+}
+
+/* inputs: borda UNICA no wrapper PF (.pf-v5-c-form-control); input fica sem borda */
+.pf-v5-c-form-control,
+html.pf-v5-theme-dark .pf-v5-c-form-control {
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #ffffff;
+  padding: 0;
+  overflow: hidden;
+}
+/* PF desenha bordas extras em ::before/::after — remove (a borda real e a acima) */
+.pf-v5-c-form-control::before,
+.pf-v5-c-form-control::after,
+html.pf-v5-theme-dark .pf-v5-c-form-control::before,
+html.pf-v5-theme-dark .pf-v5-c-form-control::after {
+  border: 0 !important;
+}
+.pf-v5-c-form-control:focus-within,
+html.pf-v5-theme-dark .pf-v5-c-form-control:focus-within {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 2px #3b82f6;
+}
+.pf-v5-c-form-control input,
+html.pf-v5-theme-dark .pf-v5-c-form-control input {
+  border: 0;
+  border-radius: 0;
+  padding: 12px;
+  font-size: 0.875rem;
+  background: transparent;
+  color: #111827;
+  width: 100%;
+  outline: none;
+}
+.pf-v5-c-form-control input::placeholder,
+html.pf-v5-theme-dark .pf-v5-c-form-control input::placeholder {
+  color: #9ca3af;
+}
+
+/* seletor de idioma: dropdown simples como no admin */
+.pf-v5-c-login__main-header-band,
+.pf-v5-c-login__main-header-utilities,
+html.pf-v5-theme-dark .pf-v5-c-login__main-header-band,
+html.pf-v5-theme-dark .pf-v5-c-login__main-header-utilities {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0 0 12px;
+}
+.pf-v5-c-login__main-header-utilities .pf-v5-c-form-control,
+html.pf-v5-theme-dark .pf-v5-c-login__main-header-utilities .pf-v5-c-form-control {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+#login-select-toggle,
+html.pf-v5-theme-dark #login-select-toggle {
+  max-width: fit-content;
+  width: auto;
+  background: #ffffff;
+  color: #374151;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 0.8125rem;
+  padding: 8px 32px 8px 12px;
+}
+.pf-v5-c-login__main-header select,
+html.pf-v5-theme-dark .pf-v5-c-login__main-header select {
+  max-width: fit-content;
+  width: auto;
+  background: #ffffff;
+  color: #374151;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 0.8125rem;
+}
+
+/* grupo de senha (input + olho): um unico campo como no admin */
+.pf-v5-c-input-group,
+html.pf-v5-theme-dark .pf-v5-c-input-group {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  gap: 0;
+}
+.pf-v5-c-input-group__item,
+html.pf-v5-theme-dark .pf-v5-c-input-group__item {
+  margin: 0;
+}
+.pf-v5-c-input-group__item.pf-m-fill {
+  flex: 1 1 auto;
+}
+.pf-v5-c-input-group .pf-v5-c-form-control,
+html.pf-v5-theme-dark .pf-v5-c-input-group .pf-v5-c-form-control {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  border-right: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.pf-v5-c-input-group .pf-v5-c-form-control input,
+html.pf-v5-theme-dark .pf-v5-c-input-group .pf-v5-c-form-control input {
+  border-radius: 0;
+}
+.pf-v5-c-input-group .pf-v5-c-button.pf-m-control,
+html.pf-v5-theme-dark .pf-v5-c-input-group .pf-v5-c-button.pf-m-control {
+  color: #6b7280;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-left: 0;
+  border-radius: 0 8px 8px 0;
+  padding-left: 12px;
+  padding-right: 12px;
+  flex: 0 0 auto;
+}
+.pf-v5-c-input-group .pf-v5-c-button.pf-m-control:hover {
+  color: #374151;
+}
+
+/* botao primario: bg-blue-600 hover:bg-blue-700 rounded-lg font-medium */
+#kc-login,
+#kc-register,
+button[type="submit"].pf-m-primary,
+input[type="submit"].pf-m-primary,
+html.pf-v5-theme-dark #kc-login,
+html.pf-v5-theme-dark #kc-register {
+  background: #2563eb;
+  border: 0;
+  border-radius: 8px;
+  font-weight: 500;
+  font-size: 0.875rem;
+  padding: 12px;
+  margin-top: 8px;
+  transition: background 0.15s ease;
+}
+#kc-login:hover,
+#kc-register:hover,
+button[type="submit"].pf-m-primary:hover,
+input[type="submit"].pf-m-primary:hover {
+  background: #1d4ed8;
+}
+
+/* links: blue-600 hover:blue-700 */
+#kc-form a,
+#kc-registration a,
+.login-pf-signup a,
+.pf-v5-c-login__main-footer-band a,
+.pf-v5-c-form__helper-text a,
+html.pf-v5-theme-dark #kc-form a,
+html.pf-v5-theme-dark #kc-registration a,
+html.pf-v5-theme-dark .login-pf-signup a,
+html.pf-v5-theme-dark .pf-v5-c-login__main-footer-band a,
+html.pf-v5-theme-dark .pf-v5-c-form__helper-text a {
+  color: #2563eb;
+  font-weight: 500;
+  text-decoration: none;
+}
+#kc-form a:hover,
+#kc-registration a:hover,
+.login-pf-signup a:hover,
+.pf-v5-c-login__main-footer-band a:hover,
+.pf-v5-c-form__helper-text a:hover {
+  color: #1d4ed8;
+  text-decoration: underline;
+}
+
+/* faixa inferior "Novo usuario?" */
+.pf-v5-c-login__main-footer-band,
+html.pf-v5-theme-dark .pf-v5-c-login__main-footer-band {
+  border-top: 1px solid #f3f4f6;
+  margin-top: 12px;
+  padding-top: 12px;
+  color: #6b7280;
+}
+
+/* alertas de erro: bg-red-50 border-red-200 text-red-700 */
+.pf-v5-c-alert.pf-m-danger,
+html.pf-v5-theme-dark .pf-v5-c-alert.pf-m-danger {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  border-radius: 8px;
+  margin-bottom: 12px;
+}
+.pf-v5-c-form__helper-text .pf-v5-c-helper-text__item.pf-m-error .pf-v5-c-helper-text__item-text,
+html.pf-v5-theme-dark .pf-v5-c-form__helper-text .pf-v5-c-helper-text__item.pf-m-error .pf-v5-c-helper-text__item-text,
+#input-error-client-username,
+#input-error-client-password {
+  color: #b91c1c;
+}
+
+/* texto "Campos obrigatorios" / asteriscos */
+.pf-v5-c-form__group .pf-v5-c-form__group-required,
+html.pf-v5-theme-dark .pf-v5-c-form__group .pf-v5-c-form__group-required {
+  color: #6b7280;
+}
+
+/* --------------------------------------------------------------------------
+   Versao compacta usada DENTRO do modal do player. O componente Angular
+   adiciona a classe hvs-modal ao <html> do iframe (mesma origem), entao
+   ajustes de espaco/contraste nao afetam a pagina standalone do Keycloak.
+   -------------------------------------------------------------------------- */
+html.hvs-modal .pf-v5-c-login__container {
+  padding-top: 12px;
+  padding-bottom: 16px;
+}
+
+html.hvs-modal .pf-v5-c-login__header {
+  width: min(360px, calc(100% - 24px));
+  margin-bottom: 10px;
+}
+html.hvs-modal .pf-v5-c-login__header .kc-logo-text span {
+  font-size: 22px;
+}
+
+html.hvs-modal .pf-v5-c-login__main,
+html.hvs-modal.pf-v5-theme-dark .pf-v5-c-login__main {
+  width: min(380px, calc(100% - 24px));
+  padding: 20px 22px 22px;
+  border-radius: 12px;
+  color: #111827;
+}
+
+html.hvs-modal .pf-v5-c-login__main-header {
+  margin-bottom: 14px;
+}
+html.hvs-modal #kc-page-title,
+html.hvs-modal.pf-v5-theme-dark #kc-page-title {
+  font-size: 1.25rem;
+}
+
+html.hvs-modal .pf-v5-c-form__group {
+  margin-bottom: 12px;
+}
+html.hvs-modal .pf-v5-c-form__label {
+  margin-bottom: 5px;
+}
+html.hvs-modal .pf-v5-c-form__label .pf-v5-c-form__label-text,
+html.hvs-modal.pf-v5-theme-dark .pf-v5-c-form__label .pf-v5-c-form__label-text {
+  font-size: 0.78rem;
+  color: #4b5563;
+}
+
+html.hvs-modal .pf-v5-c-form-control input,
+html.hvs-modal.pf-v5-theme-dark .pf-v5-c-form-control input {
+  min-height: 42px;
+  padding: 10px 12px;
+  font-size: 0.875rem;
+}
+html.hvs-modal .pf-v5-c-form-control:focus-within,
+html.hvs-modal.pf-v5-theme-dark .pf-v5-c-form-control:focus-within {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
+}
+html.hvs-modal .pf-v5-c-form-control input::placeholder {
+  color: #9ca3af;
+}
+
+html.hvs-modal #kc-login,
+html.hvs-modal #kc-register,
+html.hvs-modal button[type="submit"].pf-m-primary,
+html.hvs-modal input[type="submit"].pf-m-primary {
+  min-height: 42px;
+  padding: 10px 14px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.25);
+}
+/* Recuperacao de senha: botao no padrao (altura/padding dos outros), mas
+   com a mesma distancia ate o campo que o cadastro de usuario usa. */
+html.hvs-modal button#kc-form-buttons {
+  margin-top: 12px;
+}
+html.hvs-modal #kc-login:active,
+html.hvs-modal #kc-register:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+html.hvs-modal .pf-v5-c-login__main-header-band,
+html.hvs-modal .pf-v5-c-login__main-header-utilities {
+  margin-bottom: 10px;
+}
+html.hvs-modal #login-select-toggle,
+html.hvs-modal .pf-v5-c-login__main-header select {
+  font-size: 0.75rem;
+  padding: 6px 28px 6px 10px;
+}
+
+html.hvs-modal .pf-v5-c-login__main-footer-band,
+html.hvs-modal .login-pf-signup {
+  margin-top: 10px;
+  padding-top: 10px;
+  font-size: 0.8rem;
+  color: #4b5563;
+}
+html.hvs-modal .pf-v5-c-alert.pf-m-danger {
+  font-size: 0.8rem;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+}
+html.hvs-modal .pf-v5-c-form__helper-text .pf-v5-c-helper-text__item-text {
+  font-size: 0.75rem;
+}
+
+/* --------------------------------------------------------------------------
+   Caixa maior e sem rolagem: o conteudo e compactado para caber no proprio
+   iframe (inclusive o cadastro, que passa a duas colunas).
+   -------------------------------------------------------------------------- */
+html.hvs-modal,
+html.hvs-modal body#keycloak-bg {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+html.hvs-modal .pf-v5-c-login__container {
+  padding-top: 8px;
+  padding-bottom: 8px;
+  /* Centra o cartao (cabecalho + formulario) no meio do iframe. O `safe`
+     evita cortar o topo caso o formulario cresca em telas muito baixas. */
+  justify-content: center;
+  justify-content: safe center;
+}
+
+html.hvs-modal .pf-v5-c-login__header {
+  width: min(400px, calc(100% - 24px));
+  margin-bottom: 6px;
+}
+html.hvs-modal .pf-v5-c-login__header .kc-logo-text span {
+  font-size: 20px;
+}
+
+html.hvs-modal .pf-v5-c-login__main,
+html.hvs-modal.pf-v5-theme-dark .pf-v5-c-login__main {
+  width: min(440px, calc(100% - 24px));
+  position: relative;
+  /* O link de cadastro fica fixo na base do cartao; o espaco reservado
+     embaixo mantem o bloco idioma/campos/botao centralizado verticalmente. */
+  padding: 53px 20px 70px;
+  /* sem margem inferior extra: o grupo fica simetricamente centralizado */
+  margin-bottom: 0;
+  /* centraliza verticalmente o cabecalho + corpo dentro do cartao */
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+/* O corpo e o box imediatamente exterior aos campos. O PatternFly deixa
+   32px so debaixo; distribuimos esse espaco acima e abaixo do formulario. */
+html.hvs-modal .pf-v5-c-login__main-body,
+html.hvs-modal.pf-v5-theme-dark .pf-v5-c-login__main-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+/* Link de cadastro visivel, mas fora do fluxo: fica na base do cartao e
+   nao empurra o centro dos campos para cima. */
+html.hvs-modal .pf-v5-c-login__main-body .login-pf-signup {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 4px;
+  margin-top: 0;
+}
+
+html.hvs-modal .pf-v5-c-login__main-header {
+  margin-bottom: 10px;
+}
+html.hvs-modal #kc-page-title,
+html.hvs-modal.pf-v5-theme-dark #kc-page-title {
+  font-size: 1.2rem;
+}
+
+/* Mesmo intervalo entre o seletor de idioma e o primeiro campo e entre
+   campos consecutivos: 10px de margem + label de 4px. */
+html.hvs-modal .pf-v5-c-form__group {
+  margin-bottom: 10px;
+}
+/* O form de login do PatternFly acrescenta 24px de row-gap; sem isso o
+   espaço entre usuario e senha ficava maior que o resto. */
+html.hvs-modal .pf-v5-c-form {
+  row-gap: 0;
+}
+/* No cadastro, o aviso "* Campos obrigatorios" empurrava o primeiro campo
+   24px para baixo. Os asteriscos nos labels ja bastam dentro do modal. */
+html.hvs-modal .pf-v5-c-login__main-body > .pf-v5-u-mb-md-on-md {
+  display: none;
+}
+html.hvs-modal .pf-v5-c-form__label {
+  margin-bottom: 4px;
+}
+html.hvs-modal .pf-v5-c-form__label .pf-v5-c-form__label-text,
+html.hvs-modal.pf-v5-theme-dark .pf-v5-c-form__label .pf-v5-c-form__label-text {
+  font-size: 0.75rem;
+}
+
+html.hvs-modal .pf-v5-c-form-control input,
+html.hvs-modal.pf-v5-theme-dark .pf-v5-c-form-control input {
+  min-height: 40px;
+  padding: 8px 10px;
+}
+
+html.hvs-modal #kc-login,
+html.hvs-modal #kc-register,
+html.hvs-modal button[type="submit"].pf-m-primary,
+html.hvs-modal input[type="submit"].pf-m-primary {
+  min-height: 40px;
+  margin-top: 4px;
+}
+
+html.hvs-modal .pf-v5-c-login__main-header-band,
+html.hvs-modal .pf-v5-c-login__main-header-utilities {
+  margin-bottom: 6px;
+}
+/* Mesma altura dos campos de texto (40px) e largura total do box,
+   inclusive no cadastro. */
+html.hvs-modal #login-select-toggle,
+html.hvs-modal .pf-v5-c-login__main-header select {
+  min-height: 40px;
+  width: 100%;
+  max-width: none;
+  padding: 8px 26px 8px 10px;
+  font-size: 0.875rem;
+}
+
+html.hvs-modal .pf-v5-c-login__main-footer-band,
+html.hvs-modal .login-pf-signup {
+  margin-top: 6px;
+  padding-top: 6px;
+}
+html.hvs-modal .pf-v5-c-alert.pf-m-danger {
+  padding: 6px 8px;
+  margin-bottom: 8px;
+}
+
+/* Cadastro: três linhas de dois campos, em vez de seis linhas. */
+html.hvs-modal #kc-register-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 10px;
+  row-gap: 0;
+  /* Sem o link "Cadastre-se" reservado na base, reduzir 28px da altura do
+     formulario centraliza todos os componentes como na tela de login. */
+  margin-bottom: -28px;
+}
+html.hvs-modal #kc-register-form > .pf-v5-c-form__group:nth-child(1) { grid-area: 1 / 1; }
+html.hvs-modal #kc-register-form > .pf-v5-c-form__group:nth-child(4) { grid-area: 1 / 2; }
+html.hvs-modal #kc-register-form > .pf-v5-c-form__group:nth-child(2) { grid-area: 2 / 1; }
+html.hvs-modal #kc-register-form > .pf-v5-c-form__group:nth-child(3) { grid-area: 2 / 2; }
+html.hvs-modal #kc-register-form > .pf-v5-c-form__group:nth-child(5) { grid-area: 3 / 1; }
+html.hvs-modal #kc-register-form > .pf-v5-c-form__group:nth-child(6) { grid-area: 3 / 2; }
+html.hvs-modal #kc-register-form #kc-form-buttons,
+html.hvs-modal #kc-register-form > .pf-v5-c-form__group:nth-child(8) {
+  grid-column: 1 / -1;
+}
+
+/* Telas baixas (celular): o modal ocupa quase a tela toda e o tema fica
+   ainda mais enxuto para nao precisar de scroll. */
+@media (max-height: 680px) {
+  html.hvs-modal .pf-v5-c-login__header,
+  html.hvs-modal .pf-v5-c-login__main-header-band,
+  html.hvs-modal .pf-v5-c-login__main-header-utilities {
+    display: none;
+  }
+  html.hvs-modal .pf-v5-c-login__container {
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+  html.hvs-modal .pf-v5-c-login__main,
+  html.hvs-modal.pf-v5-theme-dark .pf-v5-c-login__main {
+    padding: 12px 14px 14px;
+  }
+  html.hvs-modal .pf-v5-c-login__main-header {
+    margin-bottom: 6px;
+  }
+  html.hvs-modal .pf-v5-c-form__group {
+    margin-bottom: 4px;
+  }
+  html.hvs-modal .pf-v5-c-form__label {
+    margin-bottom: 2px;
+  }
+  html.hvs-modal .pf-v5-c-form__label .pf-v5-c-form__label-text,
+  html.hvs-modal.pf-v5-theme-dark .pf-v5-c-form__label .pf-v5-c-form__label-text {
+    font-size: 0.7rem;
+  }
+  html.hvs-modal .pf-v5-c-form-control input,
+  html.hvs-modal.pf-v5-theme-dark .pf-v5-c-form-control input {
+    min-height: 36px;
+    padding: 6px 8px;
+    font-size: 0.8125rem;
+  }
+  html.hvs-modal #kc-login,
+  html.hvs-modal #kc-register,
+  html.hvs-modal button[type="submit"].pf-m-primary,
+  html.hvs-modal input[type="submit"].pf-m-primary {
+    min-height: 36px;
+    font-size: 0.8125rem;
+  }
+  html.hvs-modal .pf-v5-c-login__main-footer-band,
+  html.hvs-modal .login-pf-signup {
+    margin-top: 4px;
+    padding-top: 4px;
+    font-size: 0.72rem;
+  }
+}
+
+@media (max-height: 520px) {
+  html.hvs-modal .pf-v5-c-login__container {
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+  html.hvs-modal .pf-v5-c-login__main,
+  html.hvs-modal.pf-v5-theme-dark .pf-v5-c-login__main {
+    padding: 8px 10px 10px;
+  }
+  html.hvs-modal .pf-v5-c-form__group {
+    margin-bottom: 2px;
+  }
+  html.hvs-modal .pf-v5-c-form-control input,
+  html.hvs-modal.pf-v5-theme-dark .pf-v5-c-form-control input {
+    min-height: 32px;
+    padding: 4px 6px;
+  }
+  html.hvs-modal #kc-login,
+  html.hvs-modal #kc-register,
+  html.hvs-modal button[type="submit"].pf-m-primary,
+  html.hvs-modal input[type="submit"].pf-m-primary {
+    min-height: 32px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Mesma "imagem" da tela ao vivo: fundo escuro com brilho vermelho, textura
+   de grade e cartao tipo painel de TV. Valores compactos acima permanecem.
+   -------------------------------------------------------------------------- */
+html.hvs-modal.login-pf body#keycloak-bg,
+html.hvs-modal.login-pf.pf-v5-theme-dark body#keycloak-bg {
+  color: #f8fafc;
+  background:
+    radial-gradient(700px 320px at 50% -10%, rgba(255, 60, 60, 0.18), transparent 62%),
+    radial-gradient(600px 380px at 4% 0%, rgba(59, 130, 246, 0.10), transparent 60%),
+    radial-gradient(600px 380px at 96% 0%, rgba(168, 85, 247, 0.10), transparent 60%),
+    linear-gradient(180deg, #05070f 0%, #0a1020 55%, #05070f 100%);
+}
+
+html.hvs-modal body#keycloak-bg::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+  background-size: 48px 48px;
+  -webkit-mask-image: radial-gradient(circle at 50% 22%, #000, transparent 72%);
+  mask-image: radial-gradient(circle at 50% 22%, #000, transparent 72%);
+}
+
+html.hvs-modal .pf-v5-c-login__container {
+  position: relative;
+  z-index: 1;
+}
+
+html.hvs-modal .pf-v5-c-login__header .kc-logo-text span {
+  color: #f8fafc;
+  text-shadow: 0 0 16px rgba(255, 60, 60, 0.35);
+}
+
+html.hvs-modal .pf-v5-c-login__main,
+html.hvs-modal.pf-v5-theme-dark .pf-v5-c-login__main {
+  background: linear-gradient(180deg, rgba(22, 30, 48, 0.94), rgba(8, 11, 20, 0.96));
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.6),
+    0 0 50px rgba(255, 60, 60, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
+}
+
+html.hvs-modal #kc-page-title,
+html.hvs-modal.pf-v5-theme-dark #kc-page-title {
+  color: #ffffff;
+}
+
+html.hvs-modal .pf-v5-c-form__label .pf-v5-c-form__label-text,
+html.hvs-modal.pf-v5-theme-dark .pf-v5-c-form__label .pf-v5-c-form__label-text,
+html.hvs-modal .pf-v5-c-form__group .pf-v5-c-form__group-required {
+  color: #cbd5e1;
+  background: transparent;
+}
+
+html.hvs-modal .pf-v5-c-form-control,
+html.hvs-modal.pf-v5-theme-dark .pf-v5-c-form-control {
+  background: rgba(3, 5, 10, 0.85);
+  border-color: rgba(148, 163, 184, 0.28);
+}
+
+html.hvs-modal .pf-v5-c-form-control input,
+html.hvs-modal.pf-v5-theme-dark .pf-v5-c-form-control input {
+  color: #f8fafc;
+  background: transparent;
+}
+
+html.hvs-modal .pf-v5-c-form-control input::placeholder {
+  color: #64748b;
+}
+
+html.hvs-modal .pf-v5-c-form-control:focus-within,
+html.hvs-modal.pf-v5-theme-dark .pf-v5-c-form-control:focus-within {
+  border-color: #f87171;
+  box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.2);
+}
+
+html.hvs-modal .pf-v5-c-input-group .pf-v5-c-button.pf-m-control,
+html.hvs-modal.pf-v5-theme-dark .pf-v5-c-input-group .pf-v5-c-button.pf-m-control {
+  background: rgba(3, 5, 10, 0.85);
+  border-color: rgba(148, 163, 184, 0.28);
+  color: #94a3b8;
+}
+
+html.hvs-modal #login-select-toggle,
+html.hvs-modal .pf-v5-c-login__main-header select,
+html.hvs-modal.pf-v5-theme-dark #login-select-toggle {
+  background: rgba(3, 5, 10, 0.85);
+  border-color: rgba(148, 163, 184, 0.28);
+  color: #cbd5e1;
+}
+
+/* Botao vermelho, igual ao selo "AO VIVO" do player. */
+html.hvs-modal #kc-login,
+html.hvs-modal #kc-register,
+html.hvs-modal button[type="submit"].pf-m-primary,
+html.hvs-modal input[type="submit"].pf-m-primary {
+  border: 0;
+  background: linear-gradient(180deg, #ff6b5e, #ff2d55);
+  color: #ffffff;
+  box-shadow: 0 6px 18px rgba(255, 45, 85, 0.28);
+}
+html.hvs-modal #kc-login:hover,
+html.hvs-modal #kc-register:hover,
+html.hvs-modal button[type="submit"].pf-m-primary:hover,
+html.hvs-modal input[type="submit"].pf-m-primary:hover {
+  background: linear-gradient(180deg, #ff8175, #e01e46);
+}
+
+/* Recuperacao de senha: o "Voltar ao Login" e um pf-m-secondary do
+   PatternFly (azul com borda). Igualamos ao link discreto do cadastro. */
+html.hvs-modal .pf-v5-c-form__actions a.pf-v5-c-button.pf-m-secondary {
+  display: inline-block;
+  width: auto;
+  min-height: 0;
+  /* auto nas laterais centraliza no .pf-v5-c-form__actions (flex) */
+  margin: 8px auto;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  outline: 0;
+  color: #fca5a5;
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.4;
+  text-decoration: none;
+}
+/* O PatternFly desenha a borda do botao secondary no ::after, nao no
+   elemento. Sem isso sobra um contour azul mesmo com border:0. */
+html.hvs-modal .pf-v5-c-form__actions a.pf-v5-c-button.pf-m-secondary::after {
+  content: none;
+  border: 0;
+  box-shadow: none;
+}
+html.hvs-modal .pf-v5-c-form__actions a.pf-v5-c-button.pf-m-secondary:hover,
+html.hvs-modal .pf-v5-c-form__actions a.pf-v5-c-button.pf-m-secondary:focus {
+  background: transparent;
+  box-shadow: none;
+  color: #fecaca;
+  text-decoration: underline;
+}
+
+html.hvs-modal #kc-form a,
+html.hvs-modal #kc-registration a,
+html.hvs-modal .login-pf-signup a,
+html.hvs-modal .pf-v5-c-login__main-footer-band a,
+html.hvs-modal .pf-v5-c-form__helper-text a {
+  color: #fca5a5;
+}
+html.hvs-modal #kc-form a:hover,
+html.hvs-modal #kc-registration a:hover,
+html.hvs-modal .login-pf-signup a:hover,
+html.hvs-modal .pf-v5-c-login__main-footer-band a:hover,
+html.hvs-modal .pf-v5-c-form__helper-text a:hover {
+  color: #fecaca;
+}
+
+html.hvs-modal .pf-v5-c-login__main-footer-band,
+html.hvs-modal .login-pf-signup {
+  border-top-color: rgba(148, 163, 184, 0.14);
+  color: #94a3b8;
+}
+
+html.hvs-modal .pf-v5-c-form__helper-text .pf-v5-c-helper-text__item-text,
+html.hvs-modal .pf-v5-c-form__helper-text .pf-v5-c-helper-text__item.pf-m-error .pf-v5-c-helper-text__item-text,
+html.hvs-modal #input-error-client-username,
+html.hvs-modal #input-error-client-password {
+  color: #94a3b8;
+}
+
+html.hvs-modal .pf-v5-c-alert.pf-m-danger,
+html.hvs-modal.pf-v5-theme-dark .pf-v5-c-alert.pf-m-danger {
+  background: rgba(127, 29, 29, 0.4);
+  border-color: rgba(248, 113, 113, 0.35);
+  color: #fecaca;
+}

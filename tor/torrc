@@ -1,0 +1,16 @@
+# Serviço onion do HVS TV — instancia própria (não usa a do Tor Browser).
+DataDirectory C:/Users/Henrique/Documents/Dev/hvs/tv/tor/data
+# SOCKS proprio (nao depende do Tor Browser aberto) para o check.mjs
+SocksPort 127.0.0.1:9070
+Log notice file C:/Users/Henrique/Documents/Dev/hvs/tv/tor/tor.log
+
+# Hidden service -> servidor estatico + proxy do frontend
+HiddenServiceDir C:/Users/Henrique/Documents/Dev/hvs/tv/tor/hs
+# porta canonica do onion
+HiddenServicePort 80 127.0.0.1:8082
+# compatibilidade: links antigos com :8082 (mesmo nginx, mesmo conteudo)
+HiddenServicePort 8082 127.0.0.1:8082
+# HTTPS do onion: nginx-tor escuta TLS em 127.0.0.1:8443 com certificado
+# proprio do endereco .onion (self-signed). Necessario porque o Tor Browser do
+# celular forca https:// (modo "somente HTTPS") e o servico so falava HTTP.
+HiddenServicePort 443 127.0.0.1:8443

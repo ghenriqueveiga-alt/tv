@@ -1,0 +1,22 @@
+# Repositorios separados (commitados cada um na sua branch)
+tv-backend/
+tv-frontend/
+
+# IDE e arquivos locais
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Logs e saídas de build locais
+*.log
+build.log
+build_check.txt
+docker_build.log
+
+# Estado em tempo de execução do Tor/onion
+tor/data/
+tor/hs/
+tor/tls/
+tor/watchdog.state
