@@ -550,6 +550,19 @@ app-tv-chat.chat-mobile { display: none; }
   overflow-y: auto;
 }
 
+/* No desktop as duas colunas da grade têm a MESMA altura (a da seção da
+   esquerda, "Sobre o programa"). Aqui dentro, "Transmissão" e "Próximos"
+   dividem essa altura em partes iguais: os dois terminam exatamente na base
+   do card da esquerda, em vez de cada um ficar com a altura do próprio
+   conteúdo. Fora do breakpoint os cards voltam ao tamanho natural (coluna
+   única no celular, onde a altura é definida pelo conteúdo). */
+@media (min-width: 1024px) {
+  .tv-info-aside > .info-card {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+}
+
 .ep-box {
   background: #030712;
   border: 1px solid #1f2937;
