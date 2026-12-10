@@ -1,4 +1,5 @@
 .tv-room {
+  --tv-topbar-h: 3rem;
   position: relative;
   min-height: 100vh;
   color: #fff;
@@ -31,15 +32,113 @@
 .tv-topbar {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 1rem;
-  padding: 0.75rem 1.5rem;
+  height: var(--tv-topbar-h);
+  padding: 0 1.5rem;
   border-bottom: 1px solid rgba(148, 163, 184, 0.12);
-  background: rgba(3, 5, 10, 0.7);
+  background: rgba(3, 5, 10, 0.82);
   backdrop-filter: blur(8px);
   position: relative;
   z-index: 30;
   flex-shrink: 0;
 }
+
+.tv-topbar-selo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  color: #fca5a5;
+}
+
+/* Ícone redondo do usuário; o vermelho é o mesmo do selo AO VIVO. */
+.tv-user-menu {
+  position: relative;
+}
+
+.tv-user-btn {
+  width: 2rem;
+  height: 2rem;
+  display: grid;
+  place-items: center;
+  border-radius: 9999px;
+  border: 1px solid rgba(248, 113, 113, 0.55);
+  background: rgba(239, 68, 68, 0.12);
+  color: #fff;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+.tv-user-btn:hover,
+.tv-user-btn[aria-expanded="true"] {
+  background: rgba(239, 68, 68, 0.3);
+  border-color: #f87171;
+}
+
+.tv-user-icone {
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+.tv-user-dropdown {
+  position: absolute;
+  top: calc(100% + 0.6rem);
+  right: 0;
+  width: 14rem;
+  padding: 0.35rem 0;
+  border-radius: 0.85rem;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: #111827;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65);
+  z-index: 40;
+}
+
+.tv-user-cabecalho {
+  padding: 0.7rem 0.9rem 0.75rem;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  margin-bottom: 0.25rem;
+}
+.tv-user-nome {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #fff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tv-user-email {
+  font-size: 0.65rem;
+  color: #9ca3af;
+  margin-top: 0.15rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tv-user-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.55rem 0.9rem;
+  background: none;
+  border: 0;
+  color: #e5e7eb;
+  font-size: 0.78rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.tv-user-item:hover { background: rgba(255, 255, 255, 0.07); }
+.tv-user-item-icone { width: 1.1rem; text-align: center; }
+.tv-user-sep {
+  height: 1px;
+  background: rgba(148, 163, 184, 0.14);
+  margin: 0.25rem 0;
+}
+.tv-user-sair { color: #fca5a5; }
 
 .tv-stage {
   position: relative;
@@ -57,14 +156,17 @@
 
 /* sem sinal: mantém o mesmo chassi, centralizado na janela */
 .tv-room:has(.tv-static) { min-height: 100vh; overflow: hidden; padding-bottom: 0 }
-.tv-room:has(.tv-static) .tv-stage { min-height: 100vh; justify-content: center }
+.tv-room:has(.tv-static) .tv-stage { min-height: calc(100vh - var(--tv-topbar-h)); justify-content: center }
 
 .tv-below {
   position: relative;
   z-index: 1;
   width: 100%;
   margin: 0 auto;
-  padding: 1.25rem 0 0;
+  /* Distância entre o fim do chat e o card "Sobre o programa": escala com a
+     altura da janela (1vh), com piso de 6px e teto de 16px — mais enxuto que
+     os 20px/8px fixos de antes, sem quebra brusca entre breakpoints. */
+  padding: clamp(0.375rem, 1vh, 1rem) 0 0;
 }
 
 /* ============ TV SET ============ */
@@ -113,6 +215,31 @@
   overflow: hidden;
   box-shadow: inset 0 0 70px rgba(0, 0, 0, 0.95), 0 0 0 1px rgba(255, 255, 255, 0.04);
   align-self: stretch;
+}
+
+/* A tela precisa ocupar o viewport inteiro também em WebKit/Gecko, sem
+   manter o aspect-ratio/border-radius do player normal. */
+.tv-screen:fullscreen,
+.tv-screen:-webkit-full-screen,
+.tv-screen:-moz-full-screen {
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  aspect-ratio: auto !important;
+  border-radius: 0 !important;
+}
+
+/* Fallback para browsers embutidos (Electron/OpenCode) onde a Fullscreen API
+   é bloqueada: o próprio player ocupa o viewport e fica acima de tudo. */
+.tv-screen.tv-fullscreen-fallback {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  aspect-ratio: auto !important;
+  border-radius: 0 !important;
+  z-index: 2147483647;
 }
 
 /* sem sinal: bezels iguais (linhas fixas do grid) e tela ocupando o miolo */
@@ -190,7 +317,7 @@ app-tv-chat.chat-mobile { display: none; }
   .tv-room:not(.tile-mode) .tv-set:has(.qr-rail) {
     /* 1.5rem em cima (padding do palco) + 1.5rem embaixo (margin da EPG). */
     height: 100vh;
-    height: calc(var(--tv-viewport-height, 100dvh) - 3rem);
+    height: calc(var(--tv-viewport-height, 100dvh) - 3rem - var(--tv-topbar-h));
   }
   .tv-room:not(.tile-mode) .tv-set:has(.qr-rail) .tv-screen {
     align-self: stretch;
@@ -485,7 +612,8 @@ app-tv-chat.chat-mobile { display: none; }
 .epg-bar {
   width: 100%;
   display: grid;
-  grid-template-columns: 1fr;
+  /* "Agora" à esquerda e "A seguir" à direita, com a mesma largura. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.875rem;
   margin-top: 1rem;
   margin-bottom: 0;
@@ -510,6 +638,15 @@ app-tv-chat.chat-mobile { display: none; }
 
 .epg-kicker.now {
   color: #f87171;
+}
+
+.epg-kicker.next {
+  color: #fbbf24;
+}
+
+.epg-next {
+  background: linear-gradient(180deg, rgba(38, 30, 16, 0.92), rgba(20, 16, 10, 0.94));
+  border-color: rgba(251, 191, 36, 0.22);
 }
 
 /* ============ INFO ============ */
@@ -623,7 +760,7 @@ app-tv-chat.chat-mobile { display: none; }
   text-align: right;
 }
 
-/* ============ SLATES ============ */
+/* ============ INTERVALO / TEMPO LIVRE ============ */
 
 .free-countdown-overlay {
   position: absolute;
@@ -724,66 +861,6 @@ app-tv-chat.chat-mobile { display: none; }
   background: #3b82f6;
 }
 
-.slate {
-  margin: 1rem auto 0;
-  max-width: 28rem;
-  width: 100%;
-  border-radius: 0.75rem;
-  padding: 0.875rem 1.25rem;
-  border: 1px solid #374151;
-  background: linear-gradient(180deg, rgba(31, 41, 55, 0.92), rgba(17, 24, 39, 0.92));
-  text-align: center;
-  align-self: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-}
-
-.slate-next {
-  border-color: rgba(148, 163, 184, 0.28);
-}
-
-.slate-kicker {
-  font-size: 0.65rem;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  font-weight: 700;
-  color: #9ca3af;
-}
-
-.slate-next .slate-kicker {
-  color: #e5e7eb;
-}
-
-.slate-title {
-  font-size: 1.125rem;
-  font-weight: 800;
-  color: #fff;
-  margin-top: 0.25rem;
-}
-
-.slate-hora {
-  font-size: 0.75rem;
-  font-weight: 400;
-  font-family: monospace;
-  color: #9ca3af;
-  margin-left: 0.375rem;
-}
-
-.slate-ep {
-  font-size: 0.75rem;
-  color: #d1d5db;
-  margin-top: 0.25rem;
-}
-
-.slate-sub {
-  font-size: 0.85rem;
-  color: #e5e7eb;
-  margin-top: 0.5rem;
-  line-height: 1.5;
-}
-
 /* ============ CONTROLS ============ */
 
 .live-controls {
@@ -809,8 +886,9 @@ app-tv-chat.chat-mobile { display: none; }
 
 @media (max-width: 640px) {
   .tv-room { padding-bottom: 0.5rem; }
+  .tv-topbar { padding: 0 0.75rem; }
+  .tv-user-dropdown { width: 13rem; }
   .tv-stage { padding: 0.5rem 0.5rem 0; }
-  .tv-below { padding: 0.5rem 0 0; }
   .tv-set {
     padding: 0.5rem;
     border-radius: 1rem;
@@ -831,9 +909,8 @@ app-tv-chat.chat-mobile { display: none; }
   .live-controls { padding: 0.375rem 0.5rem; }
   .live-volume { width: 3rem; }
 
-  /* Slate de tempo livre no celular: tela com aspect 1.8 (~200px) —
-     compacta o conteúdo, esconde o OSD (sobrepunha o hourglass) e reserva
-     espaço embaixo para a barra de controles não cobrir o "A seguir". */
+  /* Tempo livre no celular: tela com aspect 1.8 (~200px) — compacta o
+     contador, esconde o OSD e reserva espaço para a barra de controles. */
   .free-countdown-overlay { padding: 0.5rem 0.75rem 3.75rem; }
   .tv-screen:has(.free-countdown-overlay) .osd-top { display: none; }
   .free-countdown-overlay .tv-scroll > span {
@@ -841,20 +918,6 @@ app-tv-chat.chat-mobile { display: none; }
     margin-bottom: 0.25rem;
   }
   .free-countdown-overlay .text-4xl { font-size: 1.5rem; }
-  .free-countdown-overlay .slate {
-    margin-top: 0.5rem;
-    padding: 0.5rem 0.75rem;
-    border-radius: 0.625rem;
-  }
-  .free-countdown-overlay .slate-title { font-size: 0.9rem; }
-  .free-countdown-overlay .slate-ep { font-size: 0.65rem; }
-  .free-countdown-overlay .slate-sub {
-    font-size: 0.7rem;
-    margin-top: 0.25rem;
-    line-height: 1.35;
-  }
-  /* Linha explicativa é ruído no espaço curto: o card "A seguir" vale mais. */
-  .free-countdown-overlay .slate-gap-hint { display: none; }
 }
 
 .osd-top.fs-hidden,

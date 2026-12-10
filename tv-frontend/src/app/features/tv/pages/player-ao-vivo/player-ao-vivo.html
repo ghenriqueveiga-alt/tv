@@ -1,6 +1,63 @@
 <div class="tv-room" [class.tile-mode]="tileMode()"
      [style.--tv-viewport-height]="alturaViewport() + 'px'">
 
+  <header class="tv-topbar">
+    <div class="tv-topbar-marca">
+      <span class="tv-topbar-selo"><span class="live-dot"></span> TV AO VIVO</span>
+    </div>
+
+    <div class="tv-user-menu">
+      <button type="button" class="tv-user-btn" (click)="toggleMenuUsuario()"
+              [attr.aria-expanded]="menuUsuarioAberto()" aria-label="Menu do usuário"
+              title="Menu do usuário">
+        <span class="tv-user-icone">👤</span>
+      </button>
+
+      @if (menuUsuarioAberto()) {
+        <div class="tv-user-dropdown" (click)="$event.stopPropagation()">
+          <div class="tv-user-cabecalho">
+            @if (auth.isAuthenticated()) {
+              <p class="tv-user-nome">{{ auth.user()?.name }}</p>
+              <p class="tv-user-email">{{ auth.user()?.email }}</p>
+            } @else {
+              <p class="tv-user-nome">Visitante</p>
+              <p class="tv-user-email">Entre para salvar suas preferências</p>
+            }
+          </div>
+
+          @if (auth.isAuthenticated()) {
+            <button type="button" class="tv-user-item" (click)="irParaMenu('/account')">
+              <span class="tv-user-item-icone">👤</span> Minha conta
+            </button>
+            <button type="button" class="tv-user-item" (click)="irParaMenu('/account/settings')">
+              <span class="tv-user-item-icone">⚙️</span> Configurações
+            </button>
+            @if (auth.isAdmin()) {
+              <button type="button" class="tv-user-item" (click)="irParaMenu('/admin')">
+                <span class="tv-user-item-icone">📊</span> Administração
+              </button>
+            }
+            <div class="tv-user-sep"></div>
+            <button type="button" class="tv-user-item tv-user-sair" (click)="sairMenu()">
+              <span class="tv-user-item-icone">🚪</span> Sair
+            </button>
+          } @else {
+            <button type="button" class="tv-user-item" (click)="abrirAuthMenu('login')">
+              <span class="tv-user-item-icone">🔑</span> Entrar
+            </button>
+            <button type="button" class="tv-user-item" (click)="abrirAuthMenu('register')">
+              <span class="tv-user-item-icone">📝</span> Criar conta
+            </button>
+            <div class="tv-user-sep"></div>
+            <button type="button" class="tv-user-item" (click)="irParaMenu('/auth/password-recovery')">
+              <span class="tv-user-item-icone">🔐</span> Recuperar senha
+            </button>
+          }
+        </div>
+      }
+    </div>
+  </header>
+
   <div class="ao-vivo-main">
 
   <div class="tv-stage">
@@ -91,8 +148,6 @@
           }
 
         @if (freeGapActive) {
-          @let prox = blocoProximoSlate;
-          @let gap = freeGapSec;
           <div class="free-countdown-overlay">
             <div class="tv-scroll">
               <span class="text-5xl block mb-2">⏳</span>
@@ -103,30 +158,7 @@
               } @else {
                 <p class="text-sm text-gray-400 uppercase tracking-widest font-semibold">Tempo livre</p>
                 <p class="text-4xl font-mono font-bold text-yellow-400 my-1">{{ formatTime(tempoLivreSec) }}</p>
-                <p class="text-xs text-gray-500 slate-gap-hint">fim do bloco atual + início do próximo</p>
               }
-              <div class="slate slate-next">
-                <p class="slate-kicker">A seguir</p>
-                @if (prox) {
-                  <p class="slate-title">{{ prox.aPrograma?.aNome }} <span class="slate-hora">{{ prox.aHorario?.substring(0, 5) }}</span></p>
-                } @else {
-                  <p class="slate-title">Fim da grade de hoje</p>
-                }
-                @if (episodioProximoSlate; as ep) {
-                  <p class="slate-ep">
-                    @if (ep.aTemporada) {
-                      <span class="font-mono font-bold">T{{ ep.aTemporada.toString().padStart(2, '0') }}</span>
-                    }
-                    @if (ep.aNumero) {
-                      <span class="font-mono font-bold">E{{ ep.aNumero.toString().padStart(2, '0') }}</span>
-                    }
-                    @if (ep.aTitulo) {
-                      <span class="ml-1">{{ ep.aTitulo }}</span>
-                    }
-                  </p>
-                }
-                <p class="slate-sub"><span class="font-mono font-bold text-yellow-300">{{ formatTime(gap) }}</span> de intervalo antes de <span class="font-bold text-white">{{ prox?.aPrograma?.aNome ?? '' }}</span> começar</p>
-              </div>
             </div>
           </div>
         } @else if (!videoUrl()) {
@@ -175,7 +207,9 @@
               <option value="alto">alto (HD)</option>
             </select>
           }
-          <button (click)="toggleFullscreen()" class="live-btn" aria-label="Tela cheia">⛶</button>
+          <button (click)="toggleFullscreen()" class="live-btn"
+                  [attr.aria-label]="isFullscreen() ? 'Sair da tela cheia' : 'Tela cheia'"
+                  [attr.title]="isFullscreen() ? 'Sair da tela cheia' : 'Tela cheia'">⛶</button>
         </div>
       </div>
 
@@ -200,7 +234,7 @@
 
         <!-- Chat: quarta coluna, à direita dos QR codes (desktop). No celular
              uma segunda instância aparece abaixo do título do anime. -->
-        <app-tv-chat class="chat-desktop" />
+        <app-tv-chat class="chat-desktop" [sala]="chatSala()" [titulo]="chatTitulo()" />
 
       </div><!-- /tv-set -->
 
@@ -237,10 +271,28 @@
             </div>
           </div>
         </div>
+
+        @if (proximoEpisodio; as prox) {
+          <div class="epg-card epg-next">
+            <p class="epg-kicker next">A seguir &middot; {{ prox.bloco.aHorario?.substring(0, 5) }}</p>
+            <div class="flex items-center gap-3 mt-1.5">
+              <div class="min-w-0">
+                <p class="text-sm font-bold text-white truncate">{{ prox.bloco.aPrograma?.aNome }}</p>
+                @if (prox.episodio; as ep) {
+                  <p class="text-xs text-gray-400 truncate">
+                    @if (ep.aTemporada) { T{{ ep.aTemporada.toString().padStart(2, '0') }} }
+                    @if (ep.aNumero) { E{{ ep.aNumero.toString().padStart(2, '0') }} }
+                    @if (ep.aTitulo) { <span class="ml-1">{{ ep.aTitulo }}</span> }
+                  </p>
+                }
+              </div>
+            </div>
+          </div>
+        }
       </div>
 
       <!-- No celular o chat fica imediatamente abaixo do bloco "Agora". -->
-      <app-tv-chat class="chat-mobile" />
+      <app-tv-chat class="chat-mobile" [sala]="chatSala()" [titulo]="chatTitulo()" />
 
       <!-- INFO GRID -->
       <div class="tv-below">

@@ -5,7 +5,7 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { TvService, GradeOutput, BlocoOutput, ProgramaOutput } from '../../services/tv.service';
 import { PropagandaService, PropagandaPosicaoCode } from '../../services/propaganda.service';
 import { PropagandaModal, PropagandaContexto, sobrasCentralizadas } from './propaganda-modal';
-import { LinhaVermelhaService } from '../../services/linha-vermelha.service';
+import { LinhaVermelhaService, LinhaItem, CORES_LINHA } from '../../services/linha-vermelha.service';
 import { ServerTimeService } from '../../../../core/services/server-time.service';
 import { GradeThemeService, TemaGrade } from '../../../../core/services/grade-theme.service';
 import { environment } from '../../../../../environments/environment';
@@ -94,7 +94,6 @@ export class Grade implements OnInit, OnDestroy {
   private readonly sanitizer = inject(DomSanitizer);
   private readonly cdr = inject(ChangeDetectorRef);
   private _linhaSub: any;
-
   private nowDate(): Date {
     return this.serverTime.ready() ? this.serverTime.now() : new Date();
   }
@@ -449,6 +448,12 @@ export class Grade implements OnInit, OnDestroy {
   readonly temas = this.temaSvc.temas;
   readonly camposTema = this.temaSvc.camposTema;
   readonly temaPainel = signal(false);
+  readonly linhasPainel = signal(false);
+  readonly coresLinha = CORES_LINHA;
+  /** Campos do formulário "nova linha" dentro do painel 🧵. */
+  novaPagina = 1;
+  novoDiaIdx = 0;
+  novoHorario = '';
   readonly temaId = this.temaSvc.temaId;
   readonly temaCustom = this.temaSvc.temaCustom;
   readonly tema = this.temaSvc.tema;
@@ -469,21 +474,43 @@ export class Grade implements OnInit, OnDestroy {
     this.temaPainel.update((aberto) => !aberto);
   }
 
-  /** Clicou fora do painel (ou do botão) → fecha. */
+  alternarPainelLinhas(): void {
+    this.linhasPainel.update((aberto) => {
+      const abrir = !aberto;
+      if (abrir) this._sincronizarFormularioLinha();
+      return abrir;
+    });
+  }
+
+  /** Preenche o formulário com a página/dia/horário que a grade está exibindo. */
+  private _sincronizarFormularioLinha(): void {
+    this.novaPagina = this.currentPage() + 1;
+    const dia = this.nowDaySlot();
+    this.novoDiaIdx = dia >= 0 && dia < this.dias.length ? dia : 0;
+    if (!this.novoHorario || !this.horarios.includes(this.novoHorario)) {
+      const agora = this.nowTimeSlot();
+      this.novoHorario = this.horarios.includes(agora) ? agora : (this.horarios[0] ?? '00:00');
+    }
+  }
+
+  /** Clicou fora dos painéis (ou dos botões) → fecha. */
   @HostListener('document:click', ['$event'])
   fecharPainelTema(ev: MouseEvent): void {
-    if (!this.temaPainel()) return;
     const alvo = ev.target as HTMLElement | null;
-    if (alvo?.closest('.tema-painel, .tema-btn')) return;
-    this.temaPainel.set(false);
+    if (this.temaPainel() && !alvo?.closest('.tema-painel, .tema-btn')) {
+      this.temaPainel.set(false);
+    }
+    if (this.linhasPainel() && !alvo?.closest('.linhas-painel, .linhas-btn, .criar-linha-btn')) {
+      this.linhasPainel.set(false);
+    }
   }
 
   ngOnInit(): void {
     const qp = this.route.snapshot.queryParamMap.get('page');
     const parsed = qp !== null ? parseInt(qp, 10) : NaN;
-    // Sem ?page explícito, a grade abre na página da linha vermelha (a mesma
-    // que o "ao vivo" está exibindo) para os dois nunca divergirem.
-    this.pendingPage = !isNaN(parsed) && parsed > 0 ? parsed : this.linhaService.pagina();
+    // A página da grade é independente da linha ativa. Seguir a linha aqui
+    // travava a grade na página dela (ex.: 118) e impedia trocar de semana.
+    this.pendingPage = !isNaN(parsed) && parsed > 0 ? parsed : 0;
     this.carregarPropagandas();
     this._timerInterval = setInterval(() => {
       this.currentTime.set(this.nowDate());
@@ -494,13 +521,9 @@ export class Grade implements OnInit, OnDestroy {
       if (this.nowLineOverride() !== null && this.nowLineOverride() !== serviceSlot) {
         this.nowLineOverride.set(null);
       }
-      // Mudança vinda de fora (outra aba/dispositivo): a grade acompanha a
-      // página da linha para não divergir do "ao vivo". As trocas feitas por
-      // esta própria grade não emitem mudanca$, então não há ciclo.
-      const pag = this.linhaService.pagina();
-      if (this.totalPages() > 0 && pag >= 0 && pag < this.totalPages() && pag !== this.currentPage()) {
-        this.goToPage(pag);
-      }
+      // A linha ativa Controla o player, mas NÃO controla a grade: a semana
+      // exibida aqui é escolhida pelo usuário (clique ou ?page=). Seguir a
+      // linha fazia a grade voltar sempre para a página dela (ex.: 118).
       setTimeout(() => this.cdr.detectChanges());
     });
     this.tvService.listGrades(0, 100).subscribe({
@@ -971,11 +994,12 @@ export class Grade implements OnInit, OnDestroy {
         this.totalPages.set(maxPages);
         const restored = Math.max(0, Math.min(this.pendingPage, maxPages - 1));
         if (restored > 0) this.currentPage.set(restored);
-        this.linhaService.acompanharPagina(this.currentPage());
+        // A grade NÃO publica a semana no serviço da linha: isso fazia o
+        // player e a própria grade ficarem presos na página da linha ativa.
         this.pendingPage = 0;
         this.pageLabels.length = 0;
         for (let p = 0; p < maxPages; p++) {
-          this.pageLabels.push(`Página ${p + 1}`);
+          this.pageLabels.push(`Semana ${p + 1}`);
         }
 
         this.computeBaseRemovedDias();
@@ -984,7 +1008,7 @@ export class Grade implements OnInit, OnDestroy {
         this.rebuildEpisodioCache();
         this.loading.set(false);
         this.maybeRolloverPage();
-        // Página restaurada/deslocada: os marcadores valem para esta página.
+        // Semana restaurada: os marcadores valem para esta semana.
         this.carregarPropagandas();
         // A barra de páginas só passa a existir depois do @if: espera um tick
         // para o ViewChild resolver e então centraliza o botão da página atual.
@@ -996,11 +1020,30 @@ export class Grade implements OnInit, OnDestroy {
     });
   }
 
+  /** Clique normal troca a semana na aba atual; botão do meio não é tratado
+   *  aqui — o `<a>` cuida de abrir a URL em outra aba. */
+  pageLinkClick(event: MouseEvent, page: number): void {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    this.goToPage(page);
+  }
+
+  prevPageClick(event: MouseEvent): void {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    this.prevPage();
+  }
+
+  nextPageClick(event: MouseEvent): void {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    this.nextPage();
+  }
+
   goToPage(page: number): void {
     if (page < 0 || page >= this.totalPages()) return;
     this.currentPage.set(page);
     this.focarBotaoPagina(page);
-    this.linhaService.acompanharPagina(page);
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: page > 0 ? { page } : { page: null },
@@ -1016,12 +1059,30 @@ export class Grade implements OnInit, OnDestroy {
     this.carregarPropagandas();
   }
 
+  /** Query que identifica uma semana/página na URL. `null` remove o parâmetro
+   *  da primeira, mantendo a barra linkável (botão do meio abre outra aba). */
+  paginaQuery(pagina: number): Record<string, number | null> {
+    return { page: pagina > 0 ? pagina : null };
+  }
+
+  paginaAnteriorQuery(): Record<string, number | null> {
+    const total = this.totalPages();
+    return this.paginaQuery((this.currentPage() - 1 + total) % total);
+  }
+
+  paginaProximaQuery(): Record<string, number | null> {
+    return this.paginaQuery((this.currentPage() + 1) % this.totalPages());
+  }
+
   nextPage(): void {
-    this.goToPage(this.currentPage() + 1);
+    // Dá a volta no último episódio: ficar preso na última semana (ex.: 118)
+    // impedia qualquer mudança pelo botão → a grade parecia travada.
+    this.goToPage((this.currentPage() + 1) % this.totalPages());
   }
 
   prevPage(): void {
-    this.goToPage(this.currentPage() - 1);
+    const total = this.totalPages();
+    this.goToPage((this.currentPage() - 1 + total) % total);
   }
 
   /** Rolagem garantida: em aba oculta o Chrome descarta a animação suave
@@ -2067,7 +2128,7 @@ export class Grade implements OnInit, OnDestroy {
     const ctx: PropagandaContexto = {
       intervalo: false,
       titulo: posicao === 'TO' ? 'Livre topo' : 'Livre base',
-      subtitulo: `${bloco.aPrograma?.aNome ?? ''} · ${dia} · ${horario} · Página ${this.currentPage() + 1}`,
+      subtitulo: `${bloco.aPrograma?.aNome ?? ''} · ${dia} · ${horario} · Semana ${this.currentPage() + 1}`,
       lados: [{ lado: 'C', blocoId: bloco.aId, posicao, capacidade: seg }],
       pagina: this.currentPage(),
       aoAlterar: () => this.carregarPropagandas(),
@@ -2088,7 +2149,7 @@ export class Grade implements OnInit, OnDestroy {
     const ctx: PropagandaContexto = {
       intervalo: true,
       titulo: 'Intervalo livre',
-      subtitulo: `${nomes} · ${dia} · ${gap.horario} – ${prox} · Página ${this.currentPage() + 1}`,
+      subtitulo: `${nomes} · ${dia} · ${gap.horario} – ${prox} · Semana ${this.currentPage() + 1}`,
       lados: [
         { lado: 'C', blocoId: gap.cima.bloco.aId, posicao: 'BA', capacidade: gap.cima.seg },
         { lado: 'B', blocoId: gap.baixo.bloco.aId, posicao: 'TO', capacidade: gap.baixo.seg },
@@ -2147,6 +2208,16 @@ export class Grade implements OnInit, OnDestroy {
 
   readonly nowLineOverride = signal<string | null>(null);
 
+  /**
+   * A linha vermelha padrão do "agora" só existe quando nenhuma linha criada
+   * está no comando. Com uma linha criada ativa, desenhá-la no começo do
+   * episódio (0.206) criava duas linhas no mesmo bloco: a padrão, que o player
+   * seguia, e a da linha criada, que estava mais à frente. A linha criada passa
+   * a ser a única referência visual e de reprodução.
+   */
+  readonly mostrarLinhaPadrao = computed(() =>
+    this.nowLineOverride() === null && this.linhaService.ativaId() === null);
+
   linhaParaInicio(): void {
     this.nowLineOverride.set('00:00');
     this.linhaService.definir('00:00', this.currentPage(), 0);
@@ -2173,6 +2244,103 @@ export class Grade implements OnInit, OnDestroy {
     const now = this.currentTime();
     const slot = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes() < 30 ? '00' : '30'}`;
     this.scrollParaSlot(slot);
+  }
+
+  /** Cria uma linha com a página, o dia da semana e o horário escolhidos no
+   *  painel 🧵; leva a grade para a página dela e rola até o slot/dia. */
+  criarLinhaManual(): void {
+    if (this.loading()) return;
+    const total = Math.max(1, this.totalPages());
+    const pagina = Math.max(0, Math.min(Math.floor(Number(this.novaPagina) || 1) - 1, total - 1));
+    const diaIdx = Math.max(0, Math.min(Math.floor(Number(this.novoDiaIdx) || 0), this.dias.length - 1));
+    const slot = this.horarios.includes(this.novoHorario) ? this.novoHorario : (this.horarios[0] ?? '00:00');
+    // Usa a primeira cor ainda livre; se todas já foram usadas, alterna.
+    const usadas = this.linhaService.linhas().map(l => l.cor);
+    const cor = this.coresLinha.find(c => !usadas.includes(c))
+      ?? this.coresLinha[usadas.length % this.coresLinha.length];
+    const nome = `P${pagina + 1} · ${this.diasAbrev[diaIdx]} ${slot}`;
+    this.linhaService.adicionarLinha({ slot, pagina, diaIdx, cor, nome });
+    this.linhasPainel.set(true);
+    const trocaPagina = pagina !== this.currentPage();
+    if (trocaPagina) this.goToPage(pagina);
+    setTimeout(() => {
+      this.cdr.detectChanges();
+      this.scrollParaSlot(slot, diaIdx);
+    }, trocaPagina ? 0 : 60);
+  }
+
+  /** Criador aleatório: escolhe slot, dia, página de episódio e cor, desenha a
+   *  linha na grade e a guarda no servidor para as outras abas/dispositivos. */
+  criarLinhaAleatoria(): void {
+    if (this.loading()) return;
+    const slots = this.horarios.length ? this.horarios : ['00:00'];
+    const slot = slots[Math.floor(Math.random() * slots.length)];
+    const diaIdx = Math.floor(Math.random() * 7);
+    const pagina = this.totalPages() > 0 ? Math.floor(Math.random() * this.totalPages()) : 0;
+    const cor = this.coresLinha[Math.floor(Math.random() * this.coresLinha.length)];
+    const nome = `P${pagina + 1} · ${this.diasAbrev[diaIdx]} ${slot}`;
+    this.linhaService.adicionarLinha({ slot, pagina, diaIdx, cor, nome });
+    this.linhasPainel.set(true);
+    // A linha só é desenhada na página dela: leva a grade para essa página
+    // para a linha recém-criada já aparecer na grade.
+    const trocaPagina = pagina >= 0 && pagina < this.totalPages() && pagina !== this.currentPage();
+    if (trocaPagina) this.goToPage(pagina);
+    setTimeout(() => {
+      this.cdr.detectChanges();
+      this.scrollParaSlot(slot, diaIdx);
+    }, trocaPagina ? 0 : 60);
+  }
+
+  /** Clique na linha da lista: troca a grade para a página (episódio) da linha
+   *  e rola até o slot/dia dela, sem sair da grade (o ▶ é quem abre o ao-vivo). */
+  focarLinha(linha: LinhaItem): void {
+    if (linha.diaIdx === null) return;
+    this.linhasPainel.set(false);
+    const pagina = linha.pagina;
+    const trocaPagina = pagina >= 0 && pagina < this.totalPages() && pagina !== this.currentPage();
+    if (trocaPagina) {
+      this.goToPage(pagina);
+      // goToPage atualiza os sinais/caches; espera o DOM renderizar a nova
+      // página antes de rolar, senão a grade ainda teria o conteúdo antigo.
+      setTimeout(() => {
+        this.cdr.detectChanges();
+        this.scrollParaSlot(linha.slot ?? '', linha.diaIdx as number);
+      }, 0);
+    } else {
+      this.scrollParaSlot(linha.slot ?? '', linha.diaIdx);
+      setTimeout(() => this.cdr.detectChanges(), 0);
+    }
+  }
+
+  /** Query da rota ao-vivo da linha. A URL completa fica no `routerLink` do
+   *  chip/▶, então o botão do meio do mouse abre numa aba nova (o clique
+   *  normal continua navegando na aba atual pelo RouterLink). */
+  linhaQueryParams(linha: LinhaItem): Record<string, string | number | undefined> {
+    return {
+      pagina: linha.pagina,
+      slot: linha.slot ?? undefined,
+      dia: linha.diaIdx ?? undefined,
+      cor: linha.cor,
+      linha: linha.id,
+    };
+  }
+
+  /** Botão esquerdo: ativa a linha e navega para o ao-vivo nesta aba.
+   *  Botão do meio: não intercepta — o `<a>` abre o mesmo URL em outra aba. */
+  assistirLinha(linha: LinhaItem, event?: MouseEvent): void {
+    if (event && event.button !== 0) return;
+    event?.preventDefault();
+    this.linhasPainel.set(false);
+    this.nowLineOverride.set(linha.slot);
+    this.linhaService.ativarLinha(linha.id);
+    // Rota canônica da linha: cada linha tem sua própria página ao-vivo.
+    void this.router.navigate(['/tv/ao-vivo/linha', linha.id], {
+      queryParams: this.linhaQueryParams(linha),
+    });
+  }
+
+  removerLinha(linha: LinhaItem): void {
+    this.linhaService.removerLinha(linha.id);
   }
 
   /** Rola o contêiner da grade até a linha vermelha: vertical centralizando o
@@ -2221,6 +2389,23 @@ export class Grade implements OnInit, OnDestroy {
   readonly nowDaySlot = computed(() => this.linhaService.diaIdx() ?? this.nowDayIndex);
 
   readonly nowMinuteFraction = computed(() => {
+    // Linha posicionada à mão (clique no horário ou no dia da semana, ou slot
+    // vindo do serviço) abre no começo do EPISÓDIO — topo da faixa visual —
+    // e não no topo do bloco (que seria o início do tempo livre).
+    if (this.nowLineOverride() || this.linhaService.slot()) return 0.206;
+
+    const now = this.currentTime();
+    const slotStr = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes() < 30 ? '00' : '30'}`;
+    const elapsedSlotMin = now.getMinutes() % 30 + now.getSeconds() / 60;
+    const { diaIdx } = this.agoraEMSlot();
+    return this.fracaoNoSlot(slotStr, diaIdx, elapsedSlotMin);
+  });
+
+  /** Fração vertical (0..1) da linha dentro de uma fileira de 30 min. Usa as
+   *  três faixas visuais [livre topo] -> [episódio] -> [livre base] e os
+   *  minutos decorridos desde o início do bloco (:00/:30) — a mesma conta da
+   *  linha padrão. */
+  private fracaoNoSlot(slotStr: string, diaIdx: number, elapsedSlotMin: number): number {
     // Alturas medidas no layout (grid row 136px): top livre 0.052-0.162,
     // episódio 0.206-0.794, livre base 0.794-0.949. Mantém fator visual fixo
     // (as faixas vão das bordas do card, sem salto entre episódio e livre base).
@@ -2228,31 +2413,22 @@ export class Grade implements OnInit, OnDestroy {
     const EP_T = 0.206, EP_H = 0.588;
     const BOT_T = 0.794, BOT_H = 0.155;
 
-    // Linha posicionada à mão (clique no horário ou no dia da semana, ou slot
-    // vindo do serviço) abre no começo do EPISÓDIO — topo da faixa visual —
-    // e não no topo do bloco (que seria o início do tempo livre).
-    if (this.nowLineOverride() || this.linhaService.slot()) return EP_T;
-
-    const now = this.currentTime();
-    const linear = (now.getMinutes() % 30 + now.getSeconds() / 60) / 30;
-    const bloco = this.getBlocoAtual();
+    const linear = elapsedSlotMin / 30;
+    const diaNome = this.dias[diaIdx];
+    if (!diaNome) return linear;
+    const blocos = this.blocosFor(diaNome, slotStr);
+    const bloco = blocos.length > 0 ? blocos[0] : null;
     if (!bloco) return linear;
 
-    const { diaIdx } = this.agoraEMSlot();
-    const diaNome = this.dias[diaIdx];
     const ep = this.getEpisodio(bloco, diaNome);
     if (!ep || !ep.aDuracao) return linear;
 
     const epSec = this.duracaoPacoteSec(bloco, diaNome);
     if (epSec <= 0) return linear;
 
-    // Linha percorre as três faixas visuais da fileira ATUAL (slot de 30 min):
+    // Linha percorre as três faixas visuais da fileira (slot de 30 min):
     // [LIVRE topo] -> [episódio] -> [LIVRE base]. Cada faixa tem altura fixa
     // no layout e a velocidade é tempo/altura, logo livre curto = mais rápido.
-    const slotStr = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes() < 30 ? '00' : '30'}`;
-    const slotStartMin = (now.getHours() * 60 + (now.getMinutes() < 30 ? 0 : 30));
-    const elapsedSlotMin = now.getMinutes() % 30 + now.getSeconds() / 60;
-
     const isMulti = this.isMultiBloco(bloco, diaNome);
     let topFreeMin = 0, episodeSliceMin = 0, bottomFreeMin = 0;
     if (isMulti) {
@@ -2298,7 +2474,16 @@ export class Grade implements OnInit, OnDestroy {
     }
     // Fora das faixas (ex.: livre 0) cai no fim do episódio.
     return Math.min(EP_T + EP_H, 0.99);
-  });
+  }
+
+  /** Posição vertical da linha criada: usa a fase do relógio (minutos desde o
+   *  início do bloco atual) aplicada à própria fileira/página dela. Assim, aos
+   *  :15 a linha de 20:00 fica em 20:15 e continua andando como a padrão. */
+  fracaoLinhaCriada(linha: LinhaItem): number {
+    const now = this.currentTime();
+    const elapsedSlotMin = now.getMinutes() % 30 + now.getSeconds() / 60;
+    return this.fracaoNoSlot(linha.slot ?? '00:00', linha.diaIdx ?? 0, elapsedSlotMin);
+  }
 
   private agoraEMSlot(): { diaIdx: number; horarioIdx: number; slotIdx: number } {
     const now = this.currentTime();
@@ -2332,18 +2517,6 @@ export class Grade implements OnInit, OnDestroy {
     const maxPossible = 30 * 60;
     const ratio = Math.min(livreSec / maxPossible, 1);
     return 0.5 + (1 - ratio) * 1.5;
-  }
-
-  private getBlocoAtual(): BlocoOutput | null {
-    const now = this.currentTime();
-    const slotAtual = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes() < 30 ? '00' : '30'}`;
-    const { diaIdx, horarioIdx } = this.agoraEMSlot();
-    // Sem o slot atual na grade (ou fallback para a fileira errada),
-    // não há bloco de referência: fração linear.
-    if (horarioIdx < 0 || this.horarios[horarioIdx] !== slotAtual) return null;
-    const diaNome = this.dias[diaIdx];
-    const blocos = this.blocosFor(diaNome, slotAtual);
-    return blocos.length > 0 ? blocos[0] : null;
   }
 
   private getElapsedMinFromBlocoStart(now: Date, bloco: BlocoOutput): number {

@@ -1,10 +1,11 @@
 import { Component, signal, computed, inject, OnInit, OnDestroy, ViewChild, viewChild, ElementRef, effect, untracked, input, booleanAttribute, output } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { TvService, BlocoOutput, ProgramaDetalhe } from '../../services/tv.service';
 import { LinhaVermelhaService } from '../../services/linha-vermelha.service';
 import { PlayerService } from '../../../player/services/player.service';
 import { PlayerQualityService } from '../../services/player-quality.service';
 import { AuthService } from '../../../../core/services/auth.service';
+import { AuthModalMode, AuthModalService } from '../../../../core/services/auth-modal.service';
 import { ServerTimeService } from '../../../../core/services/server-time.service';
 import { Subscription, forkJoin } from 'rxjs';
 import { PropagandaService, PropagandaOutput, PropagandaPosicaoCode } from '../../services/propaganda.service';
@@ -13,6 +14,7 @@ import { environment } from '../../../../../environments/environment';
 import { qrDataUrl as gerarQrDataUrl } from '../../../../core/utils/qr';
 import { pagarComCarteira } from '../../../../core/utils/carteira';
 import { TvChatComponent } from '../../components/chat/chat';
+import { CHAT_SALA_GERAL } from '../../services/chat.service';
 
 interface EpisodioInfo {
   aId: number;
@@ -55,8 +57,34 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
   readonly playerService = inject(PlayerService);
   readonly playerQuality = inject(PlayerQualityService);
   readonly auth = inject(AuthService);
+  readonly authModal = inject(AuthModalService);
   readonly serverTime = inject(ServerTimeService);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+
+  /** Linha da rota canônica `/tv/ao-vivo/linha/:id`. Mesmo antes da lista
+   *  chegar do servidor, o chat já pode abrir a sala certa. */
+  private readonly rotaLinhaId = this.route.snapshot.paramMap.get('id');
+
+  /** Cada linha tem chat próprio: a sala segue a linha ativa (ou a da rota). */
+  readonly chatSala = computed(() => this.linhaService.ativaId() ?? this.rotaLinhaId ?? CHAT_SALA_GERAL);
+  readonly chatTitulo = computed(() => {
+    const id = this.linhaService.ativaId() ?? this.rotaLinhaId;
+    if (!id) return 'CHAT AO VIVO';
+    const linha = this.linhaService.linhas().find(l => l.id === id);
+    return linha ? `CHAT · ${linha.nome}` : 'CHAT · LINHA';
+  });
+
+  /** Menu do usuário no header da TV. */
+  readonly menuUsuarioAberto = signal(false);
+  private readonly menuDocClickHandler = (ev: MouseEvent) => {
+    const alvo = ev.target as HTMLElement | null;
+    if (alvo?.closest?.('.tv-user-menu')) return;
+    this.menuUsuarioAberto.set(false);
+  };
+  private readonly menuKeyHandler = (ev: KeyboardEvent) => {
+    if (ev.key === 'Escape') this.menuUsuarioAberto.set(false);
+  };
   private _linhaSub?: Subscription;
   /** Última página usada no cascata de deslocamentos (recalcula se mudar). */
   private _lastPagina = -1;
@@ -139,9 +167,8 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
   }
 
   /**
-   * Página vigente da grade. A grade grava aqui (acompanharPagina) e o player
-   * obedece — com ou sem linha manual posicionada. Antes só obedecia quando
-   * havia um slot manual, e aí o "ao vivo" ficava preso na página 0.
+   * Página vigente do player: vem da linha ativa. A grade navega por semanas
+   * de forma independente, para não arrastar o ao-vivo (nem ser arrastada).
    */
   private paginaAlvo(): number {
     return this.linhaService.pagina();
@@ -274,6 +301,18 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
     () => (this.isFullscreen() && !this.showFsUi()) || (!this.isFullscreen() && this.dismissed()),
   );
 
+  /** Fullscreen pode vir da API padrão ou dos prefixos usados por WebKit/Gecko. */
+  private get fullscreenElement(): Element | null {
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      mozFullScreenElement?: Element | null;
+    };
+    return document.fullscreenElement
+      ?? doc.webkitFullscreenElement
+      ?? doc.mozFullScreenElement
+      ?? null;
+  }
+
   /**
    * Celular/tablet: não existe "mouse em cima" de verdade. Sem isso o OSD
    * (faixa com volume e AO VIVO) nascia aberto e nunca saía da tela.
@@ -284,6 +323,12 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
     window.matchMedia('(hover: none), (pointer: coarse)').matches;
 
   private fsIdleTimer: any;
+  /** Timer que detecta Fullscreen API bloqueada (ex.: browser embutido/Electron). */
+  private fsAttemptTimer: any;
+  /** true quando usamos o fallback CSS porque o navegador não entrou em fullscreen. */
+  private fsFallbackAtivo = false;
+  /** Invalida callbacks de uma tentativa de fullscreen já abandonada. */
+  private fsTentativa = 0;
   /** Esconde sozinho o OSD aberto por toque (dedo não dispara mouseleave). */
   private touchIdleTimer: any;
   private lastMouseX = -1;
@@ -295,13 +340,27 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
     this.dismissed.set(true);
   };
 
+  /** No fallback, o Escape precisa sair — o nativo já é tratado pelo navegador. */
+  private readonly keyDownHandler = (ev: KeyboardEvent) => {
+    if (ev.key === 'Escape' && this.fsFallbackAtivo) {
+      ev.preventDefault();
+      this.sairFullscreenFallback();
+    }
+  };
+
   private readonly fsChangeHandler = () => {
-    const fs = !!document.fullscreenElement;
+    const nativo = !!this.fullscreenElement;
+    // Se o nativo entrou depois do fallback, remove a classe CSS e mantém o
+    // estado ligado — não queremos duas camadas de tela cheia ao mesmo tempo.
+    if (nativo && this.fsFallbackAtivo) this.removerClasseFallback();
+    const fs = nativo || this.fsFallbackAtivo;
     this.isFullscreen.set(fs);
     this.lastMouseX = -1;
     this.lastMouseY = -1;
     if (fs) {
-      this.showFsUi.set(false);
+      // Mostra a barra ao entrar: se ela nascer escondida, o botão de sair
+      // da tela cheia fica inalcançável (principalmente no toque).
+      this.showFsUi.set(true);
       this.scheduleFsHide();
     } else {
       this.showFsUi.set(true);
@@ -568,6 +627,46 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
   ngOnInit(): void {
     window.addEventListener('resize', this.aoRedimensionar);
     this.playerQuality.iniciar();
+
+    // Rota por episódio/linha (/tv/ao-vivo/pagina/:pagina ou /linha/:id):
+    // ativa a linha ANTES de carregar os blocos, para o player já abrir no
+    // slot/dia/página daquele episódio — sem passar pelo horário real primeiro.
+    const linhaId = this.route.snapshot.paramMap.get('id');
+    if (linhaId) {
+      const q = this.route.snapshot.queryParamMap;
+      const diaRaw = q.get('dia');
+      // Num dispositivo novo a lista ainda pode estar chegando do servidor;
+      // tenta de novo após o primeiro polling. Se a linha não existir em lugar
+      // nenhum, recria a partir da query compartilhada — com o MESMO id — para
+      // que o link `/linha/:id` funcione também em aba nova/outro aparelho.
+      const tentarAtivar = () => {
+        if (this.linhaService.ativarLinha(linhaId)) return;
+        this.linhaService.ativarPorRota(
+          Math.max(0, parseInt(q.get('pagina') ?? '0', 10) || 0),
+          q.get('slot'),
+          diaRaw !== null && diaRaw !== '' ? Number(diaRaw) : null,
+          q.get('cor') ?? undefined,
+          linhaId,
+        );
+      };
+      if (!this.linhaService.ativarLinha(linhaId)) {
+        setTimeout(tentarAtivar, 2200);
+      }
+    } else {
+      const pagParam = this.route.snapshot.paramMap.get('pagina');
+      if (pagParam !== null) {
+        const q = this.route.snapshot.queryParamMap;
+        const diaRaw = q.get('dia');
+        this.linhaService.ativarPorRota(
+          Math.max(0, parseInt(pagParam, 10) || 0),
+          q.get('slot'),
+          diaRaw !== null && diaRaw !== '' ? Number(diaRaw) : null,
+          q.get('cor') ?? undefined,
+          q.get('linha') ?? undefined,
+        );
+      }
+    }
+
     const seekParam = this.route.snapshot.queryParamMap.get('seek');
     if (seekParam) {
       this.initialSeekOffset = parseInt(seekParam, 10);
@@ -599,7 +698,12 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
     });
 
     document.addEventListener('fullscreenchange', this.fsChangeHandler);
+    document.addEventListener('webkitfullscreenchange', this.fsChangeHandler);
+    document.addEventListener('mozfullscreenchange', this.fsChangeHandler);
+    document.addEventListener('keydown', this.keyDownHandler);
+    document.addEventListener('keydown', this.menuKeyHandler);
     document.addEventListener('click', this.docClickHandler);
+    document.addEventListener('click', this.menuDocClickHandler);
     // Celular: a barra de volume/AO VIVO começa escondida (sem mouse ela
     // ficava presa sobre o vídeo para sempre). Um toque na tela a mostra.
     if (this.coarsePointer) this.dismissed.set(true);
@@ -621,8 +725,14 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
     this._linhaSub?.unsubscribe();
     this.sseSub?.unsubscribe();
     document.removeEventListener('fullscreenchange', this.fsChangeHandler);
+    document.removeEventListener('webkitfullscreenchange', this.fsChangeHandler);
+    document.removeEventListener('mozfullscreenchange', this.fsChangeHandler);
+    document.removeEventListener('keydown', this.keyDownHandler);
+    document.removeEventListener('keydown', this.menuKeyHandler);
     document.removeEventListener('click', this.docClickHandler);
+    document.removeEventListener('click', this.menuDocClickHandler);
     window.removeEventListener('resize', this.aoRedimensionar);
+    if (this.fsAttemptTimer) clearTimeout(this.fsAttemptTimer);
     if (this.fsIdleTimer) clearTimeout(this.fsIdleTimer);
     if (this.touchIdleTimer) clearTimeout(this.touchIdleTimer);
     if (this.avisoTimer) clearTimeout(this.avisoTimer);
@@ -668,12 +778,13 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
 
   onScreenPointerLeave(event: PointerEvent): void {
     if (event.pointerType !== 'mouse') return;
-    if (this.fsIdleTimer) clearTimeout(this.fsIdleTimer);
     if (this.isFullscreen()) {
-      this.showFsUi.set(false);
-    } else {
-      this.dismissed.set(true);
+      // Entrar/sair do fullscreen muda o layout e o navegador dispara leave.
+      // Não esconde na hora: o timer de ociosidade já faz isso em 2,5s.
+      return;
     }
+    if (this.fsIdleTimer) clearTimeout(this.fsIdleTimer);
+    this.dismissed.set(true);
   }
 
   private scheduleTouchHide(): void {
@@ -879,21 +990,14 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
     const multiSlotOffset = slotIdx > 0 ? slotIdx * 30 * 60 : 0;
     const elapsedFromFirst = currentTotalSeconds - (blocoTotalSeconds - multiSlotOffset);
     let seekBase: number;
-    if (overrideSlot && overrideSlot !== blocoStart) {
-      const [oh, om] = overrideSlot.split(':').map(Number);
-      const overrideSeconds = oh * 3600 + om * 60;
-      const slotMinutes = (om < 30) ? 0 : 30;
-      const slotIdx2 = (oh * 60 + slotMinutes) / 30 - (bh * 60 + bm) / 30;
-      seekBase = slotIdx2 * 30 * 60 + (om % 30) * 60 + multiSlotOffset;
-    } else if (this.linhaService.slot()) {
-      // Linha pinada exatamente no início do bloco: a grade desenha a linha
-      // no topo da faixa do EPISÓDIO, então o player entra direto no 0:00 do
-      // vídeo. Antes seekBase era 0 e adjustedSeek virava −topFree, que
-      // segurava a tela em "Aguardando" o tempo livre de cima — como se a
-      // linha marcasse o início do BLOCO.
-      seekBase = topFree + multiSlotOffset;
-    } else if (overrideSlot) {
-      seekBase = multiSlotOffset;
+    if (overrideSlot) {
+      // A linha criada ANDA com a grade: a posição dela dentro da fileira é a
+      // fase do relógio (minutos desde :00/:30), a mesma usada por
+      // `fracaoLinhaCriada`. Antes o player pegava o minuto do SLOT — ou zero —
+      // e jogava a linha para o começo do bloco. Mantemos a fase do "agora" e
+      // só somamos o deslocamento quando o slot da linha é um bloco posterior
+      // coberto por um episódio multi-bloco.
+      seekBase = this.posicaoLinhaNoBloco(overrideSlot, blocoStart) + multiSlotOffset;
     } else {
       seekBase = elapsedFromFirst;
     }
@@ -904,7 +1008,10 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
     this.seekSeconds.set(Math.max(0, adjustedSeek - inicioEp));
 
     if (adjustedSeek < 0) {
-      const desde = this.linhaService.desde();
+      // Com linha criada, `adjustedSeek` JÁ inclui a fase atual do relógio:
+      // descontar `desde` adiantaria a entrada no episódio. O desconto só vale
+      // para a espera manual sem linha, onde `desde` marca quando ela foi posta.
+      const desde = overrideSlot ? 0 : this.linhaService.desde();
       const elapsed = desde > 0 ? (Date.now() - desde) / 1000 : 0;
       const waitRemaining = Math.max(0, Math.abs(adjustedSeek) - elapsed);
       if (waitRemaining > 0) {
@@ -958,7 +1065,11 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
     }
 
     if (bloco.aPrograma) {
-      if (this._endedProgramId === bloco.aPrograma.aId && !epMudou) return;
+      // O vídeo que terminou só bloqueia o MESMO bloco. Quando a grade avança
+      // (mesmo que seja outro bloco do mesmo programa) o próximo episódio
+      // precisa carregar: sem o `sameBloco` aqui o player ficava preso no
+      // "tempo livre" até o usuário dar F5.
+      if (sameBloco && this._endedProgramId === bloco.aPrograma.aId && !epMudou) return;
       this.loadVideo(bloco.aPrograma.aId, dia);
     }
   }
@@ -1032,6 +1143,24 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
     return 0;
   }
 
+  /** Fase da linha dentro de uma fileira de 30 min. É exatamente o valor que
+   *  a grade usa em `fracaoLinhaCriada` (`currentTime`), então o vídeo começa
+   *  no mesmo ponto em que a linha está desenhada. */
+  private faseLinhaSegundos(): number {
+    const now = this.currentTime();
+    return (now.getMinutes() % 30) * 60 + now.getSeconds();
+  }
+
+  /** Segundos entre o início do bloco e a posição atual da linha criada.
+   *  `slotDaLinha` é o horário da linha na grade; quando ele cai num bloco
+   *  posterior coberto por um episódio longo, somamos esse deslocamento. */
+  private posicaoLinhaNoBloco(slotDaLinha: string, blocoStart: string): number {
+    const [oh, om] = slotDaLinha.split(':').map(Number);
+    const [bh, bm] = blocoStart.split(':').map(Number);
+    const deslocamento = Math.max(0, (oh * 60 + om) - (bh * 60 + bm)) * 60;
+    return deslocamento + this.faseLinhaSegundos();
+  }
+
   /** Segundos desde o início do bloco (mesmas fontes do seek), SEM offset de
    *  multibloco: um bloco multiepisódio cabe sempre num único slot de 30 min. */
   private seekBaseBloco(bloco: BlocoOutput): number {
@@ -1040,13 +1169,7 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
     const [bh, bm] = blocoStart.split(':').map(Number);
     const blocoTotalSeconds = bh * 3600 + bm * 60;
     const overrideSlot = this.linhaService.slot();
-    if (overrideSlot && overrideSlot !== blocoStart) {
-      const [oh, om] = overrideSlot.split(':').map(Number);
-      const slotMinutes = om < 30 ? 0 : 30;
-      const slotIdx2 = (oh * 60 + slotMinutes) / 30 - (bh * 60 + bm) / 30;
-      return slotIdx2 * 30 * 60 + (om % 30) * 60;
-    }
-    if (overrideSlot) return this.linhaService.segundosDentroBloco();
+    if (overrideSlot) return this.posicaoLinhaNoBloco(overrideSlot, blocoStart);
     return now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds() - blocoTotalSeconds;
   }
 
@@ -1536,17 +1659,6 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
     return prox ? this.freeCountdownSec + this.topFreeDoBloco(prox) : this.freeCountdownSec;
   }
 
-  /** Bloco que entra no ar quando a contagem do slate chegar a zero. */
-  get blocoProximoSlate(): BlocoOutput | null {
-    return this.waitSeconds() > 0 ? this.currentBloco() : this.nextBloco;
-  }
-
-  get episodioProximoSlate(): EpisodioInfo | null {
-    const bloco = this.blocoProximoSlate;
-    if (!bloco?.aDiaSemanaDesc) return null;
-    return this.episodioAlvo(bloco, bloco.aDiaSemanaDesc);
-  }
-
   /** Tempo livre no topo de um bloco: metade do que sobra do slot. */
   private topFreeDoBloco(bloco: BlocoOutput): number {
     const pacote = this.pacoteDoBloco(bloco, bloco.aDiaSemanaDesc ?? this.diaAlvo().dia);
@@ -1786,14 +1898,121 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
     if (codigo) this.playerQuality.alterar(codigo);
   }
 
+  toggleMenuUsuario(): void {
+    this.menuUsuarioAberto.update(v => !v);
+  }
+
+  abrirAuthMenu(modo: AuthModalMode): void {
+    this.menuUsuarioAberto.set(false);
+    void this.authModal.abrir(modo);
+  }
+
+  irParaMenu(url: string): void {
+    this.menuUsuarioAberto.set(false);
+    void this.router.navigateByUrl(url);
+  }
+
+  sairMenu(): void {
+    this.menuUsuarioAberto.set(false);
+    this.auth.logout();
+  }
+
   toggleFullscreen(): void {
     const el = this.wrapRef?.nativeElement;
     if (!el) return;
-    if (document.fullscreenElement) {
-      document.exitFullscreen().catch(() => {});
-    } else if (el.requestFullscreen) {
-      el.requestFullscreen().catch(() => {});
+
+    // Cada clique invalida o clique anterior (evita promise tardia reabrir).
+    const tentativa = ++this.fsTentativa;
+
+    if (this.fsFallbackAtivo) {
+      this.sairFullscreenFallback();
+      return;
     }
+
+    const doc = document as Document & {
+      exitFullscreen?: () => Promise<void>;
+      webkitExitFullscreen?: () => Promise<void>;
+      mozCancelFullScreen?: () => Promise<void>;
+    };
+    const alvo = el as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void>;
+      mozRequestFullScreen?: () => Promise<void>;
+    };
+
+    if (this.fullscreenElement) {
+      const sair = doc.exitFullscreen
+        ?? doc.webkitExitFullscreen
+        ?? doc.mozCancelFullScreen;
+      if (sair) {
+        Promise.resolve(sair.call(document)).catch(() => {
+          if (tentativa === this.fsTentativa) this.entrarFullscreenFallback();
+        });
+      }
+      return;
+    }
+
+    const entrar = alvo.requestFullscreen
+      ?? alvo.webkitRequestFullscreen
+      ?? alvo.mozRequestFullScreen;
+
+    if (!entrar) {
+      this.entrarFullscreenFallback();
+      return;
+    }
+
+    Promise.resolve(entrar.call(alvo)).then(() => {
+      // Electron/browsers embutidos podem resolver a promise sem entrar no
+      // fullscreen de verdade. Nesse caso usamos o fallback CSS.
+      if (tentativa === this.fsTentativa && !this.fullscreenElement && !this.fsFallbackAtivo) {
+        this.entrarFullscreenFallback();
+      }
+    }).catch(() => {
+      if (tentativa !== this.fsTentativa) return;
+      // Alguns navegadores móveis só aceitam fullscreen no próprio <video>.
+      const video = this.videoRef?.nativeElement as (HTMLVideoElement & {
+        webkitEnterFullscreen?: () => void;
+      }) | undefined;
+      try { video?.webkitEnterFullscreen?.call(video); } catch { /* sem fullscreen */ }
+      if (!this.fullscreenElement && !this.fsFallbackAtivo) this.entrarFullscreenFallback();
+    });
+
+    // Nesses ambientes a promise nem resolve nem rejeita — timeout decide.
+    if (this.fsAttemptTimer) clearTimeout(this.fsAttemptTimer);
+    this.fsAttemptTimer = setTimeout(() => {
+      if (tentativa === this.fsTentativa && !this.fullscreenElement && !this.fsFallbackAtivo) {
+        this.entrarFullscreenFallback();
+      }
+    }, 400);
+  }
+
+  private entrarFullscreenFallback(): void {
+    const el = this.wrapRef?.nativeElement;
+    if (!el || this.fsFallbackAtivo) return;
+    if (this.fsAttemptTimer) clearTimeout(this.fsAttemptTimer);
+    this.fsFallbackAtivo = true;
+    el.classList.add('tv-fullscreen-fallback');
+    document.body.classList.add('tv-fullscreen-fallback-body');
+    this.isFullscreen.set(true);
+    this.showFsUi.set(true);
+    this.scheduleFsHide();
+  }
+
+  private removerClasseFallback(): void {
+    const el = this.wrapRef?.nativeElement;
+    el?.classList.remove('tv-fullscreen-fallback');
+    document.body.classList.remove('tv-fullscreen-fallback-body');
+    this.fsFallbackAtivo = false;
+    if (this.fsAttemptTimer) clearTimeout(this.fsAttemptTimer);
+  }
+
+  private sairFullscreenFallback(): void {
+    if (!this.fsFallbackAtivo) return;
+    this.removerClasseFallback();
+    if (this.fullscreenElement) return; // o nativo assumiu a tela
+    this.isFullscreen.set(false);
+    this.showFsUi.set(true);
+    this.dismissed.set(false);
+    if (this.fsIdleTimer) clearTimeout(this.fsIdleTimer);
   }
 
   get liveElapsed(): number {
@@ -1925,5 +2144,12 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
     );
 
     return candidates.sort((a, b) => (a.aHorario ?? '').localeCompare(b.aHorario ?? ''))[0] ?? null;
+  }
+
+  /** Programa/episódio que entra no ar depois do bloco atual (card "A seguir"). */
+  get proximoEpisodio(): { bloco: BlocoOutput; episodio: EpisodioInfo | null } | null {
+    const bloco = this.nextBloco;
+    if (!bloco) return null;
+    return { bloco, episodio: this.episodioAlvo(bloco, bloco.aDiaSemanaDesc ?? '') };
   }
 }

@@ -32,6 +32,67 @@
           <span class="w-1.5 h-1.5 rounded-full bg-red-500"></span>
           Agora
         </button>
+        <button (click)="criarLinhaAleatoria()" [disabled]="loading()"
+           title="Cria uma nova linha com hora, dia, página de episódio e cor aleatórios"
+           class="criar-linha-btn flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all"
+           style="background: rgba(139,92,246,0.1); border: 1px solid rgba(139,92,246,0.25); color: #c4b5fd;">
+          🎲 Criar linha
+        </button>
+        <div class="linhas-wrap">
+          <button type="button" class="linhas-btn" (click)="alternarPainelLinhas()"
+                  [class.ativo]="linhasPainel()" [attr.aria-expanded]="linhasPainel()"
+                  title="Linhas vermelhas criadas">
+            🧵 Linhas {{ linhaService.linhas().length }}
+          </button>
+          @if (linhasPainel()) {
+            <div class="linhas-painel" (click)="$event.stopPropagation()">
+              <div class="linhas-titulo">
+                Linhas vermelhas
+                <span class="linhas-contador">{{ linhaService.linhas().length }}/12</span>
+              </div>
+              <div class="linhas-form">
+                <label class="linha-campo pagina">Semana
+                  <input type="number" name="novaPagina" min="1" [max]="totalPages()"
+                         [(ngModel)]="novaPagina" />
+                </label>
+                <label class="linha-campo">Dia da semana
+                  <select name="novoDiaIdx" [(ngModel)]="novoDiaIdx">
+                    @for (dia of dias; track dia; let i = $index) {
+                      <option [ngValue]="i">{{ dia }}</option>
+                    }
+                  </select>
+                </label>
+                <label class="linha-campo">Horário
+                  <select name="novoHorario" [(ngModel)]="novoHorario">
+                    @for (h of horarios; track h) {
+                      <option [ngValue]="h">{{ h }}</option>
+                    }
+                  </select>
+                </label>
+                <button type="button" class="linha-criar-manual" [disabled]="loading()"
+                        (click)="criarLinhaManual()">＋ Criar linha</button>
+              </div>
+              @if (linhaService.linhas().length === 0) {
+                <p class="linhas-vazio">Nenhuma linha ainda. Escolha semana, dia e horário acima.</p>
+              }
+              @for (linha of linhaService.linhas(); track linha.id) {
+                <div class="linha-item" [class.ativa]="linhaService.ativaId() === linha.id"
+                     (click)="focarLinha(linha)" title="Ir até esta linha na grade">
+                  <span class="linha-dot" [style.background]="linha.cor"></span>
+                  <span class="linha-nome" [title]="linha.nome">{{ linha.nome }}</span>
+                  <a class="linha-assistir"
+                     [routerLink]="['/tv/ao-vivo/linha', linha.id]"
+                     [queryParams]="linhaQueryParams(linha)"
+                     (click)="$event.stopPropagation(); assistirLinha(linha, $event)"
+                     title="Abrir o ao-vivo deste episódio (botão do meio abre outra aba)">▶</a>
+                  <button type="button" class="linha-remover"
+                          (click)="$event.stopPropagation(); removerLinha(linha)"
+                          title="Remover linha">&times;</button>
+                </div>
+              }
+            </div>
+          }
+        </div>
       </div>
     </div>
     <!-- Espaçador: mantém os links do fim do header encostados à direita -->
@@ -101,58 +162,56 @@
   <!-- Pagination Tabs -->
   @if (totalPages() > 1) {
     <div style="background: var(--g-surface); border-bottom: 1px solid var(--g-border);" class="pag-barra">
-      <span class="pag-tag">Episodios</span>
-      <button
-        class="pag-seta"
-        (click)="prevPage()"
-        [class.off]="currentPage() === 0"
-        title="Página anterior"
-        aria-label="Página anterior">
+      <span class="pag-tag">Semanas</span>
+      <a class="pag-seta"
+         [routerLink]="['/tv/grade']"
+         [queryParams]="paginaAnteriorQuery()"
+         (click)="prevPageClick($event)"
+         title="Semana anterior (botão do meio abre outra aba)"
+         aria-label="Semana anterior">
         &larr;
-      </button>
+      </a>
       <div class="pag-scroll" #pagScroll>
         @for (label of pageLabels; track label; let i = $index) {
-          <button
-            (click)="goToPage(i)"
-            class="filter-tab"
-            [attr.data-pag]="i"
-            [class.active]="currentPage() === i"
-            [class.inactive]="currentPage() !== i">
+          <a [routerLink]="['/tv/grade']"
+             [queryParams]="paginaQuery(i)"
+             (click)="pageLinkClick($event, i)"
+             class="filter-tab"
+             [attr.data-pag]="i"
+             [class.active]="currentPage() === i"
+             [class.inactive]="currentPage() !== i"
+             [title]="label + ' (botão do meio abre outra aba)'">
             {{ label }}
-          </button>
+          </a>
         }
       </div>
-      <button
-        class="pag-seta"
-        (click)="nextPage()"
-        [class.off]="currentPage() >= totalPages() - 1"
-        title="Próxima página"
-        aria-label="Próxima página">
+      <a class="pag-seta"
+         [routerLink]="['/tv/grade']"
+         [queryParams]="paginaProximaQuery()"
+         (click)="nextPageClick($event)"
+         title="Próxima semana (botão do meio abre outra aba)"
+         aria-label="Próxima semana">
         &rarr;
-      </button>
+      </a>
     </div>
   }
 
   <!-- Floating Page Nav -->
   @if (totalPages() > 1) {
-    <button (click)="prevPage()" [disabled]="currentPage() === 0"
-      class="fixed left-2 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full flex items-center justify-center text-xl font-bold transition-all"
-      [style.opacity]="currentPage() === 0 ? 0.2 : 0.8"
-      [style.background]="currentPage() === 0 ? 'rgba(30,41,59,0.3)' : 'rgba(30,41,58,0.85)'"
-      [style.border]="'1px solid rgba(148,163,184,0.15)'"
-      [style.color]="'#e2e8f0'"
-      [style.pointerEvents]="currentPage() === 0 ? 'none' : 'auto'">
+    <a (click)="prevPageClick($event)"
+       [routerLink]="['/tv/grade']"
+       [queryParams]="paginaAnteriorQuery()"
+       class="fixed left-2 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full flex items-center justify-center text-xl font-bold transition-all"
+       style="opacity:.8; background:rgba(30,41,58,.85); border:1px solid rgba(148,163,184,.15); color:#e2e8f0; text-decoration:none">
       ‹
-    </button>
-    <button (click)="nextPage()" [disabled]="currentPage() >= totalPages() - 1"
-      class="fixed right-2 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full flex items-center justify-center text-xl font-bold transition-all"
-      [style.opacity]="currentPage() >= totalPages() - 1 ? 0.2 : 0.8"
-      [style.background]="currentPage() >= totalPages() - 1 ? 'rgba(30,41,59,0.3)' : 'rgba(30,41,58,0.85)'"
-      [style.border]="'1px solid rgba(148,163,184,0.15)'"
-      [style.color]="'#e2e8f0'"
-      [style.pointerEvents]="currentPage() >= totalPages() - 1 ? 'none' : 'auto'">
+    </a>
+    <a (click)="nextPageClick($event)"
+       [routerLink]="['/tv/grade']"
+       [queryParams]="paginaProximaQuery()"
+       class="fixed right-2 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full flex items-center justify-center text-xl font-bold transition-all"
+       style="opacity:.8; background:rgba(30,41,58,.85); border:1px solid rgba(148,163,184,.15); color:#e2e8f0; text-decoration:none">
       ›
-    </button>
+    </a>
   }
 
   <!-- Calendar -->
@@ -365,10 +424,29 @@
               </div>
             }
 <div class="now-line"
-     [style.display]="nowTimeSlot() === horario ? '' : 'none'"
+     [style.display]="mostrarLinhaPadrao() && nowTimeSlot() === horario ? '' : 'none'"
      [style.left]="'calc(110px + 13.38px + ' + nowDaySlot() + ' * ((100% - 110px - 48px) / 7 + 8px))'"
      [style.width]="'calc((100% - 110px - 48px) / 7 - 18.38px)'"
      [style.top]="nowMinuteFraction() * 100 + '%'"></div>
+
+<!-- Linhas criadas pelo gerador: cada uma aponta para uma página de episódio.
+     A barra colorida só aparece na página (episódio) da própria linha, na
+     posição do slot/dia; o chip abre a rota ao-vivo. -->
+@for (linha of linhaService.linhas(); track linha.id) {
+  @if (linha.pagina === currentPage() && linha.slot === horario && linha.diaIdx !== null) {
+    <div class="linha-criada"
+         [style.left]="'calc(110px + 13.38px + ' + linha.diaIdx + ' * ((100% - 110px - 48px) / 7 + 8px))'"
+         [style.width]="'calc((100% - 110px - 48px) / 7 - 18.38px)'"
+         [style.top]="fracaoLinhaCriada(linha) * 100 + '%'">
+      <span class="linha-barra" [style.background]="linha.cor"></span>
+      <a class="linha-chip"
+         [routerLink]="['/tv/ao-vivo/linha', linha.id]"
+         [queryParams]="linhaQueryParams(linha)"
+         (click)="assistirLinha(linha, $event)"
+         [title]="'Abrir o ao-vivo: ' + linha.nome + ' (botão do meio abre outra aba)'">▶ {{ linha.nome }}</a>
+    </div>
+  }
+}
           </div>
 
         }
