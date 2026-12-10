@@ -18,41 +18,7 @@
   border-radius: 0;
 }
 
-/* Chat flutuante fora do bloco da TV */
-.chat-flutuante {
-  position: fixed;
-  top: 1rem;
-  right: 1rem;
-  z-index: 50;
-  display: flex;
-  flex-direction: column;
-  width: 400px;
-  max-width: calc(100vw - 2rem);
-}
-
-.chat-flutuante .chat-card {
-  border: 1px solid rgba(148, 163, 184, 0.3);
-  border-radius: 0.75rem;
-  background: linear-gradient(180deg, rgba(17, 24, 39, 0.96), rgba(7, 10, 18, 0.96));
-}
-
-.fora-do-bloque {
-  order: 100; /* Move chat para depois dos QR codes */
-}
-
-/* Resumo para mobile: chat flutuante fica abaixo em telas pequenas */
-@media (max-width: 768px) {
-  .chat-flutuante {
-    position: static;
-    width: 100%;
-    margin-top: 1rem;
-    border-top: 1px solid rgba(148, 163, 184, 0.3);
-  }
-  
-  .chat-flutuante .chat-card {
-    border-radius: 0;
-  }
-}
+/* Chat ao vivo: coluna à direita da TV, dentro do chassi (desktop). */
 
 .tv-topbar {
   display: flex;
@@ -285,22 +251,42 @@
   }
 }
 
-/* ============ QR LATERAIS (3 + 3, mesma altura da tela) ============
-   As duas colunas ocupam a MESMA linha do grid da .tv-screen: ficam
-   exatamente alinhadas ao topo e à base do vídeo, sem invadir a imagem. */
-.tv-set:has(.qr-rail) {
-  /* Mesma largura dos cards/EPG abaixo: ocupa 100% do palco, sem teto próprio. */
-  max-width: none;
-  /* 4 colunas: QR esquerdo | vídeo | QR direito | chat ao vivo */
-  grid-template-columns: minmax(112px, 156px) minmax(0, 1fr) minmax(112px, 156px) minmax(200px, 280px);
-  column-gap: 0.75rem;
-  justify-items: stretch;
+/* ============ LAYOUT: TV + chat (sem trilhos de QR) ============
+   Duas colunas no desktop: vídeo | chat. Os bezels atravessam as duas e a
+   linha do meio (1fr) é ocupada pelos dois, alinhados topo a base. */
+@media (min-width: 901px) {
+  .tv-room:not(.tile-mode) .tv-set {
+    /* Mesma largura dos cards/EPG abaixo: ocupa 100% do palco, sem teto próprio. */
+    max-width: none;
+    grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+    column-gap: 0.75rem;
+    justify-items: stretch;
+    /* 1.5rem em cima (padding do palco) + 1.5rem embaixo (margin da EPG). */
+    height: 100vh;
+    height: calc(var(--tv-viewport-height, 100dvh) - 3rem - var(--tv-topbar-h));
+  }
+  .tv-room:not(.tile-mode) .tv-set .tv-bezel-top,
+  .tv-room:not(.tile-mode) .tv-set .tv-bezel-bottom {
+    grid-column: 1 / -1;
+  }
+  .tv-room:not(.tile-mode) .tv-set .tv-screen {
+    grid-column: 1;
+    grid-row: 2;
+    align-self: stretch;
+    aspect-ratio: auto;
+    height: 100%;
+  }
+  /* Margem inferior do bloco = margem superior (1.5rem). */
+  .tv-room:not(.tile-mode) .epg-bar {
+    margin-top: 1.5rem;
+  }
 }
 
-/* Chat na quarta coluna, alinhado à altura da tela (ao lado dos QR da direita). */
+/* Chat na segunda coluna, com a mesma altura da tela da televisão. */
 app-tv-chat.chat-desktop {
-  grid-column: 4;
+  grid-column: 2;
   grid-row: 2;
+  justify-self: stretch;
   align-self: stretch;
   min-width: 0;
   min-height: 0;
@@ -322,181 +308,9 @@ app-tv-chat.chat-mobile { display: none; }
 
 /* O mosaico não mostra chat: são vários players pequenos por página. */
 .tile-mode app-tv-chat { display: none !important; }
-.tv-set:has(.qr-rail) .tv-bezel-top,
-.tv-set:has(.qr-rail) .tv-bezel-bottom {
-  grid-column: 1 / -1;
-}
-.tv-set:has(.qr-rail) .tv-screen {
-  grid-column: 2;
-  grid-row: 2;
-  /* A tela define a altura da linha pelo aspect-ratio; os trilhos só acompanham. */
-  align-self: start;
-}
 
-/* No desktop o bloco inteiro (TV + QRs) ocupa a ALTURA INTEIRA do navegador.
-   O <video> continua contain, então a imagem nunca distorce — o que muda é
-   a altura do chassis e dos cards laterais. A primeira declaração é o fallback
-   universal (vh); a segunda usa o innerHeight real enviado pelo componente e
-   desconta só o padding superior do palco (1.5rem), cabendo inteiro na janela. */
-@media (min-width: 901px) {
-  .tv-room:not(.tile-mode) .tv-set:has(.qr-rail) {
-    /* 1.5rem em cima (padding do palco) + 1.5rem embaixo (margin da EPG). */
-    height: 100vh;
-    height: calc(var(--tv-viewport-height, 100dvh) - 3rem - var(--tv-topbar-h));
-  }
-  .tv-room:not(.tile-mode) .tv-set:has(.qr-rail) .tv-screen {
-    align-self: stretch;
-    aspect-ratio: auto;
-    height: 100%;
-  }
-  /* Margem inferior do bloco = margem superior (1.5rem). */
-  .tv-room:not(.tile-mode):has(.qr-rail) .epg-bar {
-    margin-top: 1.5rem;
-  }
-}
-
-.qr-rail {
-  grid-row: 2;
-  display: grid;
-  grid-template-rows: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
-  /* Altura 0 evita que os cards imponham altura minima à linha; o min-height
-     100% faz o trilho ocupar exatamente a altura da tela. */
-  height: 0;
-  min-height: 100%;
-  align-self: stretch;
-}
-.qr-rail-left  { grid-column: 1; }
-.qr-rail-right { grid-column: 3; }
-
-.qr-card {
-  min-width: 0;
-  min-height: 0;
-  width: 100%;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: 0.3rem;
-  padding: 0.5rem 0.45rem;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 0.7rem;
-  background: linear-gradient(180deg, rgba(22, 30, 48, 0.92), rgba(8, 11, 20, 0.96));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 10px 24px rgba(0, 0, 0, 0.35);
-  color: #e5e7eb;
-  cursor: pointer;
-  text-align: center;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
-}
-.qr-card:hover {
-  border-color: var(--coin);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 0 18px color-mix(in srgb, var(--coin) 35%, transparent), 0 12px 26px rgba(0, 0, 0, 0.45);
-  transform: translateY(-1px);
-}
-.qr-card:focus-visible {
-  outline: 2px solid var(--coin);
-  outline-offset: 2px;
-}
-
-.qr-coin {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.3rem;
-  min-width: 0;
-  font-size: 0.62rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  color: var(--coin);
-  white-space: nowrap;
-}
-.qr-dot {
-  flex: none;
-  width: 0.4rem;
-  height: 0.4rem;
-  border-radius: 999px;
-  background: var(--coin);
-  box-shadow: 0 0 8px var(--coin);
-}
-.qr-coin-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 0.56rem;
-  font-weight: 600;
-  letter-spacing: 0;
-  color: #94a3b8;
-}
-
-.qr-img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  object-fit: contain;
-  padding: 0.3rem;
-  border-radius: 0.4rem;
-  background: #fff;
-}
-.qr-placeholder {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
-  min-height: 0;
-  border: 1px dashed rgba(148, 163, 184, 0.28);
-  border-radius: 0.4rem;
-  background: rgba(11, 16, 29, 0.9);
-  color: #64748b;
-  font-size: 0.55rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-}
-.qr-copy {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.52rem;
-  color: #64748b;
-}
-.qr-card:hover .qr-copy { color: #cbd5e1; }
-
-.metamask-toast {
-  position: fixed;
-  left: 50%;
-  bottom: 1.5rem;
-  transform: translateX(-50%);
-  z-index: 100;
-  max-width: min(92vw, 34rem);
-  padding: 0.7rem 1.1rem;
-  background: #111827;
-  color: #f9fafb;
-  border: 1px solid #374151;
-  border-radius: 0.75rem;
-  font-size: 0.85rem;
-  text-align: center;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
-}
-
-/* No mosaico e em telas pequenas o player volta a largura inteira. */
-@media (max-width: 900px) {
-  .tv-set:has(.qr-rail) { grid-template-columns: minmax(0, 1fr); }
-  .tv-set:has(.qr-rail) .qr-rail { display: none; }
-  /* A tela é posicionada na coluna 2 pelos trilhos de QR. Sem os trilhos a
-     grade tem UMA coluna, então a coluna 2 vira uma faixa implícita de ~56px
-     e o vídeo fica 56x31 (invisível no celular). Devolve a tela para a coluna
-     1, na linha do meio (a linha 2 do grid `auto 1fr auto`). */
-  .tv-set:has(.qr-rail) .tv-screen {
-    grid-column: 1;
-    grid-row: 2;
-  }
-}
-.tile-mode .qr-rail { display: none !important; }
-.tile-mode .tv-set:has(.qr-rail) { grid-template-columns: minmax(0, 1fr); }
-/* Fora do tile, os QR posicionam a tela na célula 2 do grid. Aqui só existe a
- * célula 1: sem o override a .tv-screen cai numa célula implícita de 0px. */
-.tile-mode .tv-set:has(.qr-rail) .tv-screen { grid-column: 1; grid-row: 1; }
+/* Em telas pequenas e no mosaico a grade volta a uma coluna só: o chat do
+   desktop some e o vídeo ocupa a largura inteira (regras de display acima). */
 
 .tv-video {
   position: absolute;

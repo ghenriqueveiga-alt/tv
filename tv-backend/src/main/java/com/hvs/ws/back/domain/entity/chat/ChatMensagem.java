@@ -10,6 +10,9 @@ import java.time.LocalDateTime;
  * histórico fica no banco; o SSE só entrega o que é novo.
  * `aApagada` marca a mensagem moderada: o texto original é substituído pela
  * frase padrão, mas o registro permanece no histórico.
+ * `aTextoOriginal` guarda o conteúdo anterior à moderação para permitir
+ * desfazer a exclusão; é nulo em mensagem nunca apagada e em mensagens
+ * apagadas antes da coluna existir.
  * `aUsuarioUuid` é o `sub` do JWT do autor; mensagens antigas podem não tê-lo.
  * `aAutorAdmin` identifica mensagens de admin para o cliente esconder o botão
  * de banimento (contas admin não podem ser banidas do chat).
@@ -18,6 +21,7 @@ public record ChatMensagem(Long aId,
                            String aSala,
                            String aApelido,
                            String aTexto,
+                           String aTextoOriginal,
                            LocalDateTime aCriadoEm,
                            boolean aApagada,
                            String aUsuarioUuid,
@@ -36,7 +40,7 @@ public record ChatMensagem(Long aId,
                                       final boolean aAutorAdmin) {
 
         return new ChatMensagem(null, normalizarSala(aSala), aApelido, aTexto,
-                LocalDateTime.now(), false, aUsuarioUuid, aAutorAdmin);
+                null, LocalDateTime.now(), false, aUsuarioUuid, aAutorAdmin);
     }
 
     /** Sala sempre curta e sem caracteres de query/URL. */
@@ -52,6 +56,19 @@ public record ChatMensagem(Long aId,
 
         if (this.aApagada) return this;
         return new ChatMensagem(this.aId, this.aSala, this.aApelido, TEXTO_APAGADO,
-                this.aCriadoEm, true, this.aUsuarioUuid, this.aAutorAdmin);
+                this.aTexto, this.aCriadoEm, true, this.aUsuarioUuid, this.aAutorAdmin);
+    }
+
+    /**
+     * Desfaz a moderação: volta o conteúdo guardado em `aTextoOriginal` e
+     * marca a mensagem como não apagada. Quem já não tem original (mensagem
+     * apagada antes da coluna existir) não deve chegar aqui — o use case
+     * valida antes de chamar.
+     */
+    public ChatMensagem restaurar() {
+
+        if (!this.aApagada) return this;
+        return new ChatMensagem(this.aId, this.aSala, this.aApelido, this.aTextoOriginal,
+                this.aTextoOriginal, this.aCriadoEm, false, this.aUsuarioUuid, this.aAutorAdmin);
     }
 }
