@@ -26,6 +26,11 @@ public class ChatMensagemEntity extends BasicEntity {
     @Column(name = "texto", nullable = false, length = ChatMensagem.TEXTO_MAX)
     private String texto;
 
+    // Conteúdo anterior à moderação (nullable: mensagens nunca apagadas e
+    // mensagens apagadas antes desta coluna existir ficam NULL).
+    @Column(name = "texto_original", length = ChatMensagem.TEXTO_MAX)
+    private String textoOriginal;
+
     @Column(name = "criado_em", nullable = false)
     private LocalDateTime criadoEm;
 
@@ -51,6 +56,7 @@ public class ChatMensagemEntity extends BasicEntity {
         entity.sala = aMensagem.aSala();
         entity.apelido = aMensagem.aApelido();
         entity.texto = aMensagem.aTexto();
+        entity.textoOriginal = aMensagem.aTextoOriginal();
         entity.criadoEm = aMensagem.aCriadoEm();
         entity.apagada = aMensagem.aApagada();
         entity.usuarioUuid = aMensagem.aUsuarioUuid();
@@ -62,7 +68,8 @@ public class ChatMensagemEntity extends BasicEntity {
     public ChatMensagem toDomain() {
 
         return new ChatMensagem(this.id, this.sala, this.apelido, this.texto,
-                this.criadoEm, this.apagada, this.usuarioUuid, this.autorAdmin);
+                this.textoOriginal, this.criadoEm, this.apagada, this.usuarioUuid,
+                this.autorAdmin);
     }
 
     @Override
