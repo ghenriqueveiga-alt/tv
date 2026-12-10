@@ -255,8 +255,10 @@
 }
 
 /* ============ LAYOUT: TV + chat (sem trilhos de QR) ============
-   Duas colunas no desktop: vídeo | chat. Os bezels atravessam as duas e a
-   linha do meio (1fr) é ocupada pelos dois, alinhados topo a base. */
+   Duas colunas no desktop: vídeo | chat. O chassi não tem bezel no estado
+   ao-vivo: a linha do meio (1fr) é ocupada pelos dois, e o padding do
+   .tv-set (uniforme) é o mesmo em cima, embaixo e nas laterais — tela e
+   chat ficam com a mesma altura e centralizados no chassi. */
 @media (min-width: 901px) {
   .tv-room:not(.tile-mode) .tv-set {
     /* Mesma largura dos cards/EPG abaixo: ocupa 100% do palco, sem teto próprio. */
