@@ -378,6 +378,9 @@ export class LinhaVermelhaService implements OnDestroy {
     }
     // Publica a nova página antes de qualquer polling poder devolver a antiga.
     this._pushServerState(true);
+    // Avisa na MESMA aba: o player recalcula o cascata de deslocamentos, a
+    // janela de propaganda e o episódio no ar sem esperar o próximo GET.
+    this.mudanca$.next({ slot: this.slot(), pagina, diaIdx: this.diaIdx() });
   }
 
   limpar(): void {

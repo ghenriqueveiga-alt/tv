@@ -508,9 +508,11 @@ export class Grade implements OnInit, OnDestroy {
   ngOnInit(): void {
     const qp = this.route.snapshot.queryParamMap.get('page');
     const parsed = qp !== null ? parseInt(qp, 10) : NaN;
-    // A página da grade é independente da linha ativa. Seguir a linha aqui
-    // travava a grade na página dela (ex.: 118) e impedia trocar de semana.
-    this.pendingPage = !isNaN(parsed) && parsed > 0 ? parsed : 0;
+    // Sem ?page explícito a grade abre na página que o ao-vivo já está
+    // exibindo (a do serviço da linha): os dois nunca começam divergentes.
+    // Isso NÃO é a grade seguindo a linha a cada troca — é só o ponto de
+    // partida; quem manda a partir daí é a grade (goToPage publica).
+    this.pendingPage = !isNaN(parsed) && parsed > 0 ? parsed : this.linhaService.pagina();
     this.carregarPropagandas();
     this._timerInterval = setInterval(() => {
       this.currentTime.set(this.nowDate());
@@ -521,9 +523,10 @@ export class Grade implements OnInit, OnDestroy {
       if (this.nowLineOverride() !== null && this.nowLineOverride() !== serviceSlot) {
         this.nowLineOverride.set(null);
       }
-      // A linha ativa Controla o player, mas NÃO controla a grade: a semana
+      // A linha ativa controla o player, mas NÃO puxa a grade: a semana
       // exibida aqui é escolhida pelo usuário (clique ou ?page=). Seguir a
-      // linha fazia a grade voltar sempre para a página dela (ex.: 118).
+      // linha fazia a grade voltar sempre para a página dela (ex.: 118). O
+      // sentido é o contrário — a grade publica em acompanharPagina().
       setTimeout(() => this.cdr.detectChanges());
     });
     this.tvService.listGrades(0, 100).subscribe({
@@ -994,8 +997,10 @@ export class Grade implements OnInit, OnDestroy {
         this.totalPages.set(maxPages);
         const restored = Math.max(0, Math.min(this.pendingPage, maxPages - 1));
         if (restored > 0) this.currentPage.set(restored);
-        // A grade NÃO publica a semana no serviço da linha: isso fazia o
-        // player e a própria grade ficarem presos na página da linha ativa.
+        // Publica a semana efetivamente exibida (já limitada ao total de
+        // páginas): o ao-vivo calcula o episódio com ela e passa a bater com
+        // a célula da linha do "Agora".
+        this.linhaService.acompanharPagina(this.currentPage());
         this.pendingPage = 0;
         this.pageLabels.length = 0;
         for (let p = 0; p < maxPages; p++) {
@@ -1044,6 +1049,9 @@ export class Grade implements OnInit, OnDestroy {
     if (page < 0 || page >= this.totalPages()) return;
     this.currentPage.set(page);
     this.focarBotaoPagina(page);
+    // A grade é a fonte da verdade da semana: publica para o ao-vivo (e as
+    // outras abas/dispositivos) trocarem de episódio junto com ela.
+    this.linhaService.acompanharPagina(page);
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: page > 0 ? { page } : { page: null },
