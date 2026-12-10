@@ -232,13 +232,17 @@
           }
         </div>
 
-        <!-- Chat: quarta coluna, à direita dos QR codes (desktop). No celular
-             uma segunda instância aparece abaixo do título do anime. -->
-        <app-tv-chat class="chat-desktop" [sala]="chatSala()" [titulo]="chatTitulo()" />
+        <!-- Chat: quarta coluna, à direita dos QR codes (desktop). Fora do bloco da TV. -->
+        <app-tv-chat class="chat-desktop fora-do-bloque" [sala]="chatSala()" [titulo]="chatTitulo()" />
 
       </div><!-- /tv-set -->
 
       </div><!-- /tv-viewport -->
+
+      <!-- Chat flutuante fora do bloco da TV -->
+      <div class="chat-flutuante">
+        <app-tv-chat [sala]="chatSala()" [titulo]="chatTitulo()" />
+      </div>
 
       <!-- EPG BAR -->
       <div class="epg-bar">
