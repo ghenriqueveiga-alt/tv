@@ -90,8 +90,11 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
   }
 
   /**
-   * Página vigente do player: vem da linha ativa. A grade navega por semanas
-   * de forma independente, para não arrastar o ao-vivo (nem ser arrastada).
+   * Página vigente do player: o valor publicado no serviço da linha. Quem
+   * escreve ali é a GRADE (acompanharPagina) a cada troca de semana — é a
+   * fonte da verdade, então o episódio no ar e a célula da linha do "Agora"
+   * saem do mesmo cálculo. Linhas/rotas (/tv/ao-vivo/pagina/:pagina) também
+   * publicam, e a grade abre na página daqui quando não há ?page na URL.
    */
   private paginaAlvo(): number {
     return this.linhaService.pagina();
