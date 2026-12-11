@@ -64,14 +64,12 @@
 
     @if (loading()) {
       <div class="tv-set">
-        <div class="tv-bezel-top"></div>
         <div class="tv-screen tv-center">
           <div class="inline-flex items-center gap-3">
             <div class="w-5 h-5 border-2 border-red-400 border-t-transparent rounded-full animate-spin"></div>
             <span class="text-sm text-gray-400 font-medium">Sintonizando...</span>
           </div>
         </div>
-        <div class="tv-bezel-bottom"></div>
       </div>
   } @else if (!currentBloco()) {
       <div class="tv-set">
@@ -89,8 +87,6 @@
       <div class="tv-viewport">
       <!-- TV SET -->
       <div class="tv-set">
-        <div class="tv-bezel-top"></div>
-
         <div #playerWrap class="tv-screen select-none" (contextmenu)="$event.preventDefault()" (pointermove)="onScreenPointerMove($event)" (pointerleave)="onScreenPointerLeave($event)" (click)="onScreenClick($event)" [class.hide-cursor]="isFullscreen() && !showFsUi()">
 
           @if (videoUrl()) {
