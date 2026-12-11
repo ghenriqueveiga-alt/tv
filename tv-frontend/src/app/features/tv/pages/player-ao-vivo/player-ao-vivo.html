@@ -261,7 +261,11 @@
           <p class="info-title">Sobre o programa</p>
           <div class="flex flex-col sm:flex-row gap-4">
             @if (capaUrl) {
-              <img [src]="capaUrl" [alt]="liveDisplayNome" class="w-full sm:w-40 rounded-xl object-cover border border-gray-700 shrink-0" />
+              <!-- Capa sempre com a mesma largura (160px) em qualquer
+                   comprimento de janela: `w-full` abaixo de 640px fazia a
+                   imagem ocupar a largura toda do card (564x804 num
+                   navegador de 633px) e o texto ficava espremido embaixo. -->
+              <img [src]="capaUrl" [alt]="liveDisplayNome" class="w-40 rounded-xl object-cover border border-gray-700 shrink-0" />
             }
             <div class="min-w-0 flex-1">
               <h2 class="text-xl font-bold text-white leading-tight">{{ liveDisplayNome }}</h2>
