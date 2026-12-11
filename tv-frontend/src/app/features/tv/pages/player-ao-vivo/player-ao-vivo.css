@@ -1,5 +1,4 @@
 .tv-room {
-  --tv-topbar-h: 3rem;
   /* Espaçamento padrão entre as seções da página (TV → EPG → cards) e entre
      os blocos internos de cada linha (vídeo/chat, EPG, cards de informação).
      Um único valor mantém as margens organizadas em qualquer breakpoint. */
@@ -24,34 +23,17 @@
 
 /* Chat ao vivo: coluna à direita da TV, dentro do chassi (desktop). */
 
-.tv-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  height: var(--tv-topbar-h);
-  padding: 0 1.5rem;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
-  background: rgba(3, 5, 10, 0.82);
-  backdrop-filter: blur(8px);
-  position: relative;
-  z-index: 30;
-  flex-shrink: 0;
-}
-
-.tv-topbar-selo {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.18em;
-  color: #fca5a5;
-}
-
-/* Ícone redondo do usuário; o vermelho é o mesmo do selo AO VIVO. */
+/* Ícone redondo do usuário; o vermelho é o mesmo do selo AO VIVO.
+   Sem header, ele flutua no canto superior direito da página (fora do fluxo),
+   com a base encostada no topo do chassi: em telas largas o palco tem 1.5rem
+   de padding e o ícone (0.5rem + 2rem) termina exatamente onde começa o
+   conteúdo do .tv-set; no celular (≤640px) o padding do palco sobe para
+   2.5rem para ele não cobrir o vídeo. */
 .tv-user-menu {
-  position: relative;
+  position: absolute;
+  top: 0.5rem;
+  right: 1rem;
+  z-index: 50;
 }
 
 .tv-user-btn {
@@ -151,7 +133,7 @@
 
 /* sem sinal: mantém o mesmo chassi, centralizado na janela */
 .tv-room:has(.tv-static) { min-height: 100vh; overflow: hidden; padding-bottom: 0 }
-.tv-room:has(.tv-static) .tv-stage { min-height: calc(100vh - var(--tv-topbar-h)); justify-content: center }
+.tv-room:has(.tv-static) .tv-stage { min-height: 100vh; justify-content: center }
 
 .tv-below {
   position: relative;
@@ -266,9 +248,10 @@
     grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
     column-gap: var(--tv-gap);
     justify-items: stretch;
-    /* 1.5rem em cima (padding do palco) + --tv-gap embaixo (margin da EPG). */
+    /* 1.5rem em cima (padding do palco) + --tv-gap embaixo (margin da EPG).
+       Sem header, não há altura de barra a descontar. */
     height: 100vh;
-    height: calc(var(--tv-viewport-height, 100dvh) - 1.5rem - var(--tv-gap) - var(--tv-topbar-h));
+    height: calc(var(--tv-viewport-height, 100dvh) - 1.5rem - var(--tv-gap));
   }
   .tv-room:not(.tile-mode) .tv-set .tv-bezel-top,
   .tv-room:not(.tile-mode) .tv-set .tv-bezel-bottom {
@@ -743,9 +726,10 @@ app-tv-chat.chat-mobile { display: none; }
 
 @media (max-width: 640px) {
   .tv-room { padding-bottom: 0.5rem; }
-  .tv-topbar { padding: 0 0.75rem; }
   .tv-user-dropdown { width: 13rem; }
-  .tv-stage { padding: 0.5rem 0.5rem 0; }
+  /* 2.5rem de topo: folga para o ícone do usuário flutuante não cobrir o
+     vídeo (2.5rem = 0.5rem do ícone + 2rem de altura dele). */
+  .tv-stage { padding: 2.5rem 0.5rem 0; }
   .tv-set {
     padding: 0.5rem;
     border-radius: 1rem;
