@@ -88,12 +88,6 @@ export interface PatchPropagandaPayload {
   aPagina?: number;
 }
 
-/** Estado do canal SSE de propaganda: conectou, caiu ou avisou mudança. */
-export interface PropagandaSseEvento {
-  conectado: boolean;
-  mudou: boolean;
-}
-
 @Injectable({ providedIn: 'root' })
 export class PropagandaService {
 
@@ -139,25 +133,5 @@ export class PropagandaService {
   youtubeInfo(url: string): Observable<{ aTitulo: string; aDuracaoSeg: number | null }> {
     return this.http.get<{ aTitulo: string; aDuracaoSeg: number | null }>(
       `${this.baseUrl}/youtube-info`, { params: { url } });
-  }
-
-  /**
-   * Pub/sub (SSE): emite quando a grade criar/editar/remover propaganda.
-   * `conectado` segue o estado do canal (o EventSource reconecta sozinho);
-   * nunca completa nem erra — quem assina decide o que fazer com a queda.
-   */
-  atualizacoes(): Observable<PropagandaSseEvento> {
-    return new Observable<PropagandaSseEvento>(observer => {
-      let es: EventSource | null = null;
-      try {
-        es = new EventSource(`${this.baseUrl}/events`);
-        es.onopen = () => observer.next({ conectado: true, mudou: false });
-        es.addEventListener('atualizado', () => observer.next({ conectado: true, mudou: true }));
-        es.onerror = () => observer.next({ conectado: false, mudou: false });
-      } catch {
-        observer.next({ conectado: false, mudou: false });
-      }
-      return () => es?.close();
-    });
   }
 }

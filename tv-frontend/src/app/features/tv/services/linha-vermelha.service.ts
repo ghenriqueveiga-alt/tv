@@ -1,6 +1,6 @@
 import { Injectable, signal, computed, effect, OnDestroy } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, finalize, timeout } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 
 export interface LinhaChangeEvent {
@@ -65,6 +65,14 @@ export class LinhaVermelhaService implements OnDestroy {
   readonly mudanca$ = new BehaviorSubject<LinhaChangeEvent | null>(null);
 
   private _pollTimer: any;
+  /** Um GET do polling por vez: sem isto, uma resposta perdida acumulava uma
+   *  fila nova a cada 1.5 s e o navegador ficava sem conexões para o resto. */
+  private _pollEmVoo = false;
+  /** Linha fixada pela rota do player (/tv/ao-vivo/linha/:id). Enquanto houver
+   *  fixação, a lista compartilhada é atualizada normalmente, mas a posição
+   *  desta aba não muda com o que outra aba grava — cada aba fica na sua
+   *  linha, mesmo sendo o localStorage um só por navegador. */
+  private _linhaFixa: string | null = null;
   private _lastServerState: string = '';
   /** Lápides realmente criadas nesta sessão. O `removidas` salvo no
    *  localStorage não pode apagar linhas que o servidor ainda mantém: ele é
@@ -83,6 +91,21 @@ export class LinhaVermelhaService implements OnDestroy {
   private _storageHandler = (e: StorageEvent) => {
     if (e.key !== this._chave()) return;
     this._recuperar();
+    // Outra aba gravou: a lista vale; a posição desta aba é a da linha
+    // fixada (vem da lista), nunca a gravada por quem está em outra linha.
+    if (this._linhaFixa) {
+      if (this.linhas().some(l => l.id === this._linhaFixa)) {
+        this._aplicarFixa();
+      } else if (this.linhas().length > 0) {
+        // A linha desta aba foi apagada em outra aba: volta pro "agora" em
+        // vez de adotar a linha de quem apagou.
+        this._linhaFixa = null;
+        this.ativaId.set(null);
+        this.slot.set(null);
+        this.diaIdx.set(null);
+        this.desde.set(0);
+      }
+    }
     this.mudanca$.next({
       slot: this.slot(),
       pagina: this.pagina(),
@@ -152,7 +175,26 @@ export class LinhaVermelhaService implements OnDestroy {
 
   private _persistirLocal(): void {
     try {
-      localStorage.setItem(this._chave(), JSON.stringify(this._estado()));
+      const estado = this._estado();
+      if (this._linhaFixa) {
+        // Aba fixada não disputa o slot de posição (um só por navegador):
+        // gravar a "sua" a cada evento empurrava a outra aba em vaivém
+        // infinito. A posição é publicada uma vez na ativação da linha
+        // (fixarLinha); depois os campos de posição ecoam o guardado e só
+        // a lista compartilhada muda por aqui.
+        const guardado = localStorage.getItem(this._chave());
+        if (guardado) {
+          try {
+            const previo = JSON.parse(guardado);
+            if ('slot' in previo) estado.slot = previo.slot ?? null;
+            if (typeof previo.pagina === 'number') estado.pagina = previo.pagina;
+            if ('diaIdx' in previo) estado.diaIdx = previo.diaIdx ?? null;
+            if ('desde' in previo) estado.desde = Number(previo.desde) || 0;
+            if ('ativaId' in previo) estado.ativaId = previo.ativaId ?? null;
+          } catch { /* cache corrompido: publica o estado como está */ }
+        }
+      }
+      localStorage.setItem(this._chave(), JSON.stringify(estado));
     } catch { }
   }
 
@@ -164,14 +206,34 @@ export class LinhaVermelhaService implements OnDestroy {
       // Este navegador já tem história própria: a posição do servidor não
       // pode mais sobrescrever a dele.
       this._temPosicaoPropria = true;
+      this.removidas.set(this._normalizarRemovidas(parsed.removidas));
+      this.linhas.set(this._normalizarLinhas(parsed.linhas).filter(l => !this.removidas().includes(l.id)));
+      // Aba fixada numa linha de rota: a posição NÃO vem do que outra aba
+      // gravou — ela é a da própria linha fixada (aplicada por _aplicarFixa),
+      // senão duas abas do mesmo navegador se atropelariam.
+      if (this._linhaFixa) return;
       this.slot.set(parsed.slot ?? null);
       this.pagina.set(parsed.pagina ?? 0);
       this.diaIdx.set(parsed.diaIdx ?? null);
       this.desde.set(parsed.desde ?? 0);
-      this.removidas.set(this._normalizarRemovidas(parsed.removidas));
-      this.linhas.set(this._normalizarLinhas(parsed.linhas).filter(l => !this.removidas().includes(l.id)));
       this.ativaId.set(parsed.ativaId ?? null);
     } catch { }
+  }
+
+  /** Posição desta aba quando há linha fixada: os dados da linha (o sítio
+   *  dela) vêm da lista compartilhada, atualizada pelo polling ou por outra
+   *  aba. Retorna true se algo mudou. */
+  private _aplicarFixa(): boolean {
+    const fixa = this._linhaFixa;
+    if (!fixa) return false;
+    const linha = this.linhas().find(l => l.id === fixa);
+    if (!linha) return false;
+    let mudou = false;
+    if (this.ativaId() !== linha.id) { this.ativaId.set(linha.id); mudou = true; }
+    if (this.slot() !== linha.slot) { this.slot.set(linha.slot); mudou = true; }
+    if (this.pagina() !== linha.pagina) { this.pagina.set(linha.pagina); mudou = true; }
+    if (this.diaIdx() !== linha.diaIdx) { this.diaIdx.set(linha.diaIdx); mudou = true; }
+    return mudou;
   }
 
   private _startPolling(): void {
@@ -180,8 +242,15 @@ export class LinhaVermelhaService implements OnDestroy {
   }
 
   private _fetchServerState(): void {
-    if (!this._http) return;
-    this._http.get<LinhaState>(this.apiUrl).subscribe({
+    if (!this._http || this._pollEmVoo) return;
+    // Voo único + timeout: uma resposta que nunca chega é abortada em 8 s —
+    // o navegador descarta aquela conexão envenenada e o GET seguinte já sai
+    // por uma conexão nova, em vez de a fila crescer para sempre.
+    this._pollEmVoo = true;
+    this._http.get<LinhaState>(this.apiUrl).pipe(
+      timeout(8000),
+      finalize(() => { this._pollEmVoo = false; }),
+    ).subscribe({
       next: (state) => {
         // A novidade é decidida só pelo conteúdo COMPARTILHADO (linhas e
         // lápides): a posição que vem do servidor não move mais este
@@ -196,7 +265,10 @@ export class LinhaVermelhaService implements OnDestroy {
         // depois disso o polling nunca mais toca na posição, então mudar num
         // navegador não move as outras instâncias.
         let mudouPosicao = false;
-        if (!this._temPosicaoPropria && typeof state.pagina === 'number') {
+        if (this._linhaFixa) {
+          // Aba fixada: a posição vem da própria linha (abaixo), não da frota.
+          this._temPosicaoPropria = true;
+        } else if (!this._temPosicaoPropria && typeof state.pagina === 'number') {
           this._temPosicaoPropria = true;
           this.slot.set(state.slot ?? null);
           this.pagina.set(state.pagina);
@@ -212,12 +284,18 @@ export class LinhaVermelhaService implements OnDestroy {
         const linhas = this._normalizarLinhas(state.linhas).filter(l => !removidas.includes(l.id));
         this.linhas.set(linhas);
 
+        // Linha fixada pela rota: a lista nova vale e a posição desta aba é
+        // reafirmada com os dados da linha (inclusive a página, quando a
+        // grade moveu a linha de semana).
+        if (this._linhaFixa && this._aplicarFixa()) mudouPosicao = true;
+
         // Linha apagada em outro navegador: quem estava nela aqui volta pro
         // "agora" (mesmo efeito do removerLinha local). A lista é
         // compartilhada, então a apagagem chega; o que continua local é a
         // posição de cada navegador.
         const ativa = this.ativaId();
         if (ativa && !linhas.some(l => l.id === ativa)) {
+          if (ativa === this._linhaFixa) this._linhaFixa = null;
           this.ativaId.set(null);
           this.slot.set(null);
           this.diaIdx.set(null);
@@ -366,6 +444,34 @@ export class LinhaVermelhaService implements OnDestroy {
       cor: cor ?? CORES_LINHA[0],
     });
     this.ativarLinha(linha.id);
+  }
+
+  /**
+   * Fixa esta aba numa linha de rota (/tv/ao-vivo/linha/:id). Enquanto houver
+   * fixação, o que outra aba gravar no localStorage atualiza só a lista
+   * compartilhada — a posição desta aba é sempre a da linha fixada. É o que
+   * permite duas abas do MESMO navegador verem linhas diferentes: sem a
+   * fixação, o `ativaId` (um só por navegador) atropelava a linha da rota.
+   */
+  fixarLinha(id: string | null): void {
+    const trocou = this._linhaFixa !== id;
+    this._linhaFixa = id;
+    if (!id) return;
+    if (this.linhas().some(l => l.id === id)) {
+      this.ativarLinha(id);
+      if (trocou) this._publicarPosicaoFixa();
+    }
+  }
+
+  /** A ativação da linha da rota publica a posição UMA vez: é o que faz a
+   *  grade (aba sem fixação) mostrar a linha recém-aberta e gravar a página
+   *  nela quando o usuário trocar de semana — aí a linha muda na lista e a
+   *  aba fixada acompanha. Depois disso os persists desta aba ecoam o que já
+   *  está guardado (ver _persistirLocal), então não há vaivém de posição. */
+  private _publicarPosicaoFixa(): void {
+    try {
+      localStorage.setItem(this._chave(), JSON.stringify(this._estado()));
+    } catch { }
   }
 
   removerLinha(id: string): void {

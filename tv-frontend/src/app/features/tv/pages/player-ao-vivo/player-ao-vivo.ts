@@ -50,14 +50,17 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
-  /** Linha da rota canônica `/tv/ao-vivo/linha/:id`. Mesmo antes da lista
-   *  chegar do servidor, o chat já pode abrir a sala certa. */
-  private readonly rotaLinhaId = this.route.snapshot.paramMap.get('id');
+  /** Linha da rota canônica `/tv/ao-vivo/linha/:id`. É sinal (não snapshot):
+   *  trocar :id sem recriar o componente — voltar/avançar entre duas linhas —
+   *  reativa e refixa a linha nova. Mesmo antes da lista chegar do servidor,
+   *  o chat já pode abrir a sala certa. */
+  private readonly rotaLinhaId = signal<string | null>(this.route.snapshot.paramMap.get('id'));
 
-  /** Cada linha tem chat próprio: a sala segue a linha ativa (ou a da rota). */
-  readonly chatSala = computed(() => this.linhaService.ativaId() ?? this.rotaLinhaId ?? CHAT_SALA_GERAL);
+  /** Cada linha tem chat próprio: numa rota de linha quem manda é a rota (a
+   *  linha fixada desta aba); fora dela, a linha ativa do navegador. */
+  readonly chatSala = computed(() => this.rotaLinhaId() ?? this.linhaService.ativaId() ?? CHAT_SALA_GERAL);
   readonly chatTitulo = computed(() => {
-    const id = this.linhaService.ativaId() ?? this.rotaLinhaId;
+    const id = this.rotaLinhaId() ?? this.linhaService.ativaId();
     if (!id) return 'CHAT AO VIVO';
     const linha = this.linhaService.linhas().find(l => l.id === id);
     return linha ? `CHAT · ${linha.nome}` : 'CHAT · LINHA';
@@ -74,6 +77,8 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
     if (ev.key === 'Escape') this.menuUsuarioAberto.set(false);
   };
   private _linhaSub?: Subscription;
+  private _paramSub?: Subscription;
+  private _ativarTimer: any = null;
   /** Última página usada no cascata de deslocamentos (recalcula se mudar). */
   private _lastPagina = -1;
 
@@ -557,41 +562,56 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
     // Rota por episódio/linha (/tv/ao-vivo/pagina/:pagina ou /linha/:id):
     // ativa a linha ANTES de carregar os blocos, para o player já abrir no
     // slot/dia/página daquele episódio — sem passar pelo horário real primeiro.
-    const linhaId = this.route.snapshot.paramMap.get('id');
-    if (linhaId) {
+    // A inscrição em paramMap (e não o snapshot) cobre a troca de :id sem
+    // recriar o componente — voltar/avançar entre duas linhas reativa a linha
+    // nova — e fixa a linha DESTA rota: abrir a linha 2 em outra aba não puxa
+    // esta aba para a linha 2 (cada aba fica na sua linha).
+    this._paramSub = this.route.paramMap.subscribe(params => {
+      const linhaId = params.get('id');
+      this.rotaLinhaId.set(linhaId);
+      if (this._ativarTimer) { clearTimeout(this._ativarTimer); this._ativarTimer = null; }
       const q = this.route.snapshot.queryParamMap;
-      const diaRaw = q.get('dia');
-      // Num dispositivo novo a lista ainda pode estar chegando do servidor;
-      // tenta de novo após o primeiro polling. Se a linha não existir em lugar
-      // nenhum, recria a partir da query compartilhada — com o MESMO id — para
-      // que o link `/linha/:id` funcione também em aba nova/outro aparelho.
-      const tentarAtivar = () => {
-        if (this.linhaService.ativarLinha(linhaId)) return;
-        this.linhaService.ativarPorRota(
-          Math.max(0, parseInt(q.get('pagina') ?? '0', 10) || 0),
-          q.get('slot'),
-          diaRaw !== null && diaRaw !== '' ? Number(diaRaw) : null,
-          q.get('cor') ?? undefined,
-          linhaId,
-        );
-      };
-      if (!this.linhaService.ativarLinha(linhaId)) {
-        setTimeout(tentarAtivar, 2200);
-      }
-    } else {
-      const pagParam = this.route.snapshot.paramMap.get('pagina');
-      if (pagParam !== null) {
-        const q = this.route.snapshot.queryParamMap;
+      if (linhaId) {
         const diaRaw = q.get('dia');
-        this.linhaService.ativarPorRota(
-          Math.max(0, parseInt(pagParam, 10) || 0),
-          q.get('slot'),
-          diaRaw !== null && diaRaw !== '' ? Number(diaRaw) : null,
-          q.get('cor') ?? undefined,
-          q.get('linha') ?? undefined,
-        );
+        // Num dispositivo novo a lista ainda pode estar chegando do servidor;
+        // tenta de novo após o primeiro polling. Se a linha não existir em lugar
+        // nenhum, recria a partir da query compartilhada — com o MESMO id — para
+        // que o link `/linha/:id` funcione também em aba nova/outro aparelho.
+        const tentarAtivar = () => {
+          this._ativarTimer = null;
+          if (this.rotaLinhaId() !== linhaId) return;
+          if (this.linhaService.ativarLinha(linhaId)) return;
+          this.linhaService.ativarPorRota(
+            Math.max(0, parseInt(q.get('pagina') ?? '0', 10) || 0),
+            q.get('slot'),
+            diaRaw !== null && diaRaw !== '' ? Number(diaRaw) : null,
+            q.get('cor') ?? undefined,
+            linhaId,
+          );
+        };
+        if (!this.linhaService.ativarLinha(linhaId)) {
+          this._ativarTimer = setTimeout(tentarAtivar, 2200);
+        }
+        this.linhaService.fixarLinha(linhaId);
+      } else {
+        const pagParam = params.get('pagina');
+        if (pagParam !== null) {
+          const diaRaw = q.get('dia');
+          this.linhaService.ativarPorRota(
+            Math.max(0, parseInt(pagParam, 10) || 0),
+            q.get('slot'),
+            diaRaw !== null && diaRaw !== '' ? Number(diaRaw) : null,
+            q.get('cor') ?? undefined,
+            q.get('linha') ?? undefined,
+          );
+          // Episódio com linha própria também fixa; sem ?linha, a posição
+          // continua comum (segue o que o navegador publicar).
+          this.linhaService.fixarLinha(q.get('linha'));
+        } else {
+          this.linhaService.fixarLinha(null);
+        }
       }
-    }
+    });
 
     const seekParam = this.route.snapshot.queryParamMap.get('seek');
     if (seekParam) {
@@ -635,21 +655,22 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
     if (this.coarsePointer) this.dismissed.set(true);
     this.loadBlocos();
 
-    // Pub/sub: a grade avisa quando criar/editar/remover propaganda. O SSE só
-    // ACELERA a rebusca (adForce); tickPropaganda continua rebuscando sozinho
-    // para quando o evento não chegar (conexão zumbi, aba suspensa, proxy).
-    this.sseSub = this.propagandaService.atualizacoes().subscribe(evt => {
-      if (evt.mudou && this.freeGapActive) {
-        this.adForce = true;
-        this.tickPropaganda();
-      }
-    });
+    // Propaganda não abre SSE aqui de propósito: tickPropaganda já rebusca a
+    // lista a cada adRefreshMs enquanto o slate está aberto (o SSE só
+    // acelerava). Cada SSE é uma conexão do limite de 6 por origem do
+    // navegador — com duas linhas abertas, os SSE de propaganda + qualidade
+    // estouravam o limite e o resto das requisições (inclusive o vídeo da
+    // segunda linha) ficava pendurado para sempre em "Sintonizando...".
   }
 
   ngOnDestroy(): void {
     if (this._timerInterval) clearInterval(this._timerInterval);
     this._linhaSub?.unsubscribe();
-    this.sseSub?.unsubscribe();
+    this._paramSub?.unsubscribe();
+    if (this._ativarTimer) clearTimeout(this._ativarTimer);
+    // Solta a fixação: quem abrir esta linha depois (ou a grade) volta a
+    // valer normalmente para esta aba.
+    this.linhaService.fixarLinha(null);
     document.removeEventListener('fullscreenchange', this.fsChangeHandler);
     document.removeEventListener('webkitfullscreenchange', this.fsChangeHandler);
     document.removeEventListener('mozfullscreenchange', this.fsChangeHandler);
@@ -1561,9 +1582,8 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
   /** Periodicidade da rebusca da lista enquanto o slate está aberto, em ms. */
   private readonly adRefreshMs = 3000;
   private adLastFetchAt = 0;
-  /** Um aviso do SSE pediu rebusca imediata. */
+  /** Um aviso (troca de página) pediu rebusca imediata. */
   private adForce = false;
-  private sseSub?: Subscription;
   /** Lados e total do gap congelados na abertura do slate. */
   private adLados: { blocoId: number; posicao: PropagandaPosicaoCode }[] | null = null;
   private adGapTotal = 0;
