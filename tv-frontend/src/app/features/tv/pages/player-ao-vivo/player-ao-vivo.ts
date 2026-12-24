@@ -605,7 +605,7 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
     }, 1000);
 
     this._linhaSub = this.linhaService.mudanca$.subscribe(() => {
-      // Página pode mudar por navegação na grade (outra aba/dispositivo):
+      // Página pode mudar por navegação na grade (outra aba DESTE navegador):
       // o cascata de deslocamentos precisa ser recalculado para a nova página.
       const pag = this.paginaAlvo();
       if (pag !== this._lastPagina) {

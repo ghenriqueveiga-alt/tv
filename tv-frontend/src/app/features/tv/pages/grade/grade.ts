@@ -90,7 +90,9 @@ export class Grade implements OnInit, OnDestroy {
   readonly serverTime = inject(ServerTimeService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  private pendingPage = 0;
+  /** Página pedida pela URL (?page); -1 = abrir na que o ao-vivo está
+   *  exibindo, resolvida no fim do load (ver ngOnInit). */
+  private pendingPage = -1;
   private readonly sanitizer = inject(DomSanitizer);
   private readonly cdr = inject(ChangeDetectorRef);
   private _linhaSub: any;
@@ -508,11 +510,13 @@ export class Grade implements OnInit, OnDestroy {
   ngOnInit(): void {
     const qp = this.route.snapshot.queryParamMap.get('page');
     const parsed = qp !== null ? parseInt(qp, 10) : NaN;
-    // Sem ?page explícito a grade abre na página que o ao-vivo já está
-    // exibindo (a do serviço da linha): os dois nunca começam divergentes.
-    // Isso NÃO é a grade seguindo a linha a cada troca — é só o ponto de
-    // partida; quem manda a partir daí é a grade (goToPage publica).
-    this.pendingPage = !isNaN(parsed) && parsed > 0 ? parsed : this.linhaService.pagina();
+    // Sem ?page explícito a grade abre na página que o ao-vivo está
+    // exibindo — resolvida no fim do load, não aqui: um navegador novo pode
+    // ainda estar recebendo a posição inicial do servidor nesse meio-tempo.
+    // Os dois nunca começam divergentes. Isso NÃO é a grade seguindo a linha
+    // a cada troca — é só o ponto de partida; quem manda a partir daí é a
+    // grade (goToPage publica).
+    this.pendingPage = !isNaN(parsed) && parsed > 0 ? parsed : -1;
     this.carregarPropagandas();
     this._timerInterval = setInterval(() => {
       this.currentTime.set(this.nowDate());
@@ -995,13 +999,17 @@ export class Grade implements OnInit, OnDestroy {
         if (bokuFlatLen > 0) maxPages = Math.max(maxPages, Math.ceil(bokuFlatLen / 4));
 
         this.totalPages.set(maxPages);
-        const restored = Math.max(0, Math.min(this.pendingPage, maxPages - 1));
+        // -1 = sem ?page na URL: usa a página do serviço AGORA, no fim do
+        // load — é ela que o ao-vivo está exibindo, inclusive num navegador
+        // novo que acabou de receber a posição inicial do servidor.
+        const alvo = this.pendingPage >= 0 ? this.pendingPage : this.linhaService.pagina();
+        const restored = Math.max(0, Math.min(alvo, maxPages - 1));
         if (restored > 0) this.currentPage.set(restored);
         // Publica a semana efetivamente exibida (já limitada ao total de
         // páginas): o ao-vivo calcula o episódio com ela e passa a bater com
         // a célula da linha do "Agora".
         this.linhaService.acompanharPagina(this.currentPage());
-        this.pendingPage = 0;
+        this.pendingPage = -1;
         this.pageLabels.length = 0;
         for (let p = 0; p < maxPages; p++) {
           this.pageLabels.push(`Semana ${p + 1}`);
@@ -1050,7 +1058,7 @@ export class Grade implements OnInit, OnDestroy {
     this.currentPage.set(page);
     this.focarBotaoPagina(page);
     // A grade é a fonte da verdade da semana: publica para o ao-vivo (e as
-    // outras abas/dispositivos) trocarem de episódio junto com ela.
+    // outras abas DESTE navegador) trocarem de episódio junto com ela.
     this.linhaService.acompanharPagina(page);
     void this.router.navigate([], {
       relativeTo: this.route,
