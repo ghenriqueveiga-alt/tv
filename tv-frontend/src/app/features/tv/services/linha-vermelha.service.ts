@@ -26,13 +26,18 @@ export const CORES_LINHA = [
   '#06b6d4', '#3b82f6', '#a855f7', '#ec4899',
 ];
 
+/**
+ * Payload do servidor E cache local. A posição (slot/pagina/diaIdx/ativaId)
+ * circula no servidor só como "última posição da frota": um navegador novo
+ * (sem localStorage) adota ela UMA vez, para abrir no lugar certo — depois
+ * disso cada navegador é independente e o que se sincroniza entre eles é a
+ * lista de linhas, com o sítio de cada uma dentro dela.
+ */
 interface LinhaState {
   slot: string | null;
   pagina: number;
   diaIdx: number | null;
   desde: number;
-  /* Campos novos: o backend guarda o payload inteiro, então clientes antigos
-     continuam lendo só slot/pagina/diaIdx/desde sem quebrar. */
   linhas?: LinhaItem[];
   ativaId?: string | null;
   /** Lápides: sem elas, uma linha removida reaparecia quando outro cliente
@@ -50,9 +55,10 @@ export class LinhaVermelhaService implements OnDestroy {
   readonly diaIdx = signal<number | null>(null);
   readonly desde = signal(0);
 
-  /** Todas as linhas criadas (grade) e qual delas o ao-vivo está seguindo. */
+  /** Linhas criadas: conteúdo COMPARTILHADO entre todos os navegadores. */
   readonly linhas = signal<LinhaItem[]>([]);
   readonly removidas = signal<string[]>([]);
+  /** Qual linha ESTE navegador segue: posição LOCAL de cada navegador. */
   readonly ativaId = signal<string | null>(null);
   readonly linhaAtiva = computed(() => this.linhas().find(l => l.id === this.ativaId()) ?? null);
 
@@ -67,9 +73,12 @@ export class LinhaVermelhaService implements OnDestroy {
   private readonly _readicoesPendentes = new Set<string>();
   private _removidasServidor: string[] = [];
   private _http: HttpClient | null = null;
-  /** Janela curta em que a página escolhida na grade não pode ser sobrescrita
-   *  por um estado antigo que ainda estava em voo no polling. */
-  private _paginaLocalAte = 0;
+  /** true quando este navegador já tem posição própria (restaurada do
+   *  localStorage, escolhida aqui ou publicada ao servidor). A posição que
+   *  vem do polling é aplicada UMA vez só — num navegador novo, para ele
+   *  abrir onde a frota está — e depois nunca mais: mudar num navegador
+   *  não move os outros. */
+  private _temPosicaoPropria = false;
 
   private _storageHandler = (e: StorageEvent) => {
     if (e.key !== this._chave()) return;
@@ -155,6 +164,9 @@ export class LinhaVermelhaService implements OnDestroy {
       const data = localStorage.getItem(this._chave());
       if (!data) return;
       const parsed = JSON.parse(data);
+      // Este navegador já tem história própria: a posição do servidor não
+      // pode mais sobrescrever a dele.
+      this._temPosicaoPropria = true;
       this.slot.set(parsed.slot ?? null);
       this.pagina.set(parsed.pagina ?? 0);
       this.diaIdx.set(parsed.diaIdx ?? null);
@@ -174,37 +186,54 @@ export class LinhaVermelhaService implements OnDestroy {
     if (!this._http) return;
     this._http.get<LinhaState>(this.apiUrl).subscribe({
       next: (state) => {
-        const key = JSON.stringify(state);
+        // A novidade é decidida só pelo conteúdo COMPARTILHADO (linhas e
+        // lápides): a posição que vem do servidor não move mais este
+        // navegador, então ela não conta como mudança.
+        const key = JSON.stringify({ linhas: state.linhas, removidas: state.removidas });
         if (key === this._lastServerState) return;
         this._lastServerState = key;
 
-        const paginaRemota = state.pagina ?? 0;
-        const preservarPaginaLocal = Date.now() < this._paginaLocalAte;
-        const localChanged = this.slot() !== state.slot ||
-          (!preservarPaginaLocal && this.pagina() !== paginaRemota) ||
-          this.diaIdx() !== state.diaIdx;
+        // Posição (linha ativa, semana, horário) é LOCAL de cada navegador.
+        // Ela é lida daqui uma ÚNICA vez — quando este navegador ainda não
+        // tem posição nenhuma (aparelho novo) — para abrir onde a frota está;
+        // depois disso o polling nunca mais toca na posição, então mudar num
+        // navegador não move as outras instâncias.
+        let mudouPosicao = false;
+        if (!this._temPosicaoPropria && typeof state.pagina === 'number') {
+          this._temPosicaoPropria = true;
+          this.slot.set(state.slot ?? null);
+          this.pagina.set(state.pagina);
+          this.diaIdx.set(state.diaIdx ?? null);
+          this.desde.set(state.desde ?? 0);
+          this.ativaId.set(state.ativaId ?? null);
+          mudouPosicao = true;
+        }
 
-        this.slot.set(state.slot ?? null);
-        // Uma troca de página feita agora na grade é a fonte da verdade: não
-        // deixa um GET atrasado trazer a página antiga e travar a grade nela.
-        this.pagina.set(preservarPaginaLocal ? this.pagina() : paginaRemota);
-        this.diaIdx.set(state.diaIdx ?? null);
-        this.desde.set(state.desde ?? 0);
         this._removidasServidor = this._normalizarRemovidas(state.removidas);
         const removidas = this._removidasComPendentes();
         this.removidas.set(removidas);
-        this.linhas.set(this._normalizarLinhas(state.linhas).filter(l => !removidas.includes(l.id)));
-        this.ativaId.set(state.ativaId ?? null);
+        const linhas = this._normalizarLinhas(state.linhas).filter(l => !removidas.includes(l.id));
+        this.linhas.set(linhas);
 
-        if (localChanged) {
+        // Linha apagada em outro navegador: quem estava nela aqui volta pro
+        // "agora" (mesmo efeito do removerLinha local). A lista é
+        // compartilhada, então a apagagem chega; o que continua local é a
+        // posição de cada navegador.
+        const ativa = this.ativaId();
+        if (ativa && !linhas.some(l => l.id === ativa)) {
+          this.ativaId.set(null);
+          this.slot.set(null);
+          this.diaIdx.set(null);
+          this.desde.set(0);
+          mudouPosicao = true;
+        }
+
+        if (mudouPosicao) {
           this.mudanca$.next({
             slot: this.slot(),
             pagina: this.pagina(),
             diaIdx: this.diaIdx(),
           });
-        }
-        if (preservarPaginaLocal && paginaRemota !== this.pagina()) {
-          this._pushServerState(true);
         }
       },
       error: () => { },
@@ -219,7 +248,12 @@ export class LinhaVermelhaService implements OnDestroy {
     const readicoes = Array.from(this._readicoesPendentes);
 
     const enviar = (estado: LinhaState): void => {
-      this._lastServerState = JSON.stringify(estado);
+      // Publicar é assumir uma posição: a partir daqui este navegador tem
+      // posição própria e não adota mais a que vem do servidor.
+      this._temPosicaoPropria = true;
+      // O cache de novidade vale só pelo conteúdo compartilhado — o GET
+      // seguinte volta com a MESMA lista e não precisa reaplicar nada.
+      this._lastServerState = JSON.stringify({ linhas: estado.linhas, removidas: estado.removidas });
       http.post(this.apiUrl, estado).subscribe({
         next: () => {
           // Libera só o que realmente chegou ao servidor neste envio.
@@ -304,13 +338,16 @@ export class LinhaVermelhaService implements OnDestroy {
   ativarLinha(id: string): boolean {
     const linha = this.linhas().find(l => l.id === id);
     if (!linha) return false;
+    // Trocar de linha é LOCAL: só este navegador muda. O sítio da linha vem
+    // guardado nela mesma (slot/pagina/diaIdx), então cada linha restaura a
+    // própria posição sem mexer nas outras nem nos outros navegadores.
+    this._temPosicaoPropria = true;
     this.ativaId.set(id);
     this.slot.set(linha.slot);
     this.pagina.set(linha.pagina);
     this.diaIdx.set(linha.diaIdx);
     this.desde.set(Date.now());
     this.mudanca$.next({ slot: linha.slot, pagina: linha.pagina, diaIdx: linha.diaIdx });
-    this._pushServerState();
     return true;
   }
 
@@ -371,11 +408,15 @@ export class LinhaVermelhaService implements OnDestroy {
     this._pushServerState();
   }
 
-  /** A grade registra a página exibida; o player (e outras abas/dispositivos) seguem. */
+  /**
+   * A grade registra a página exibida; o player (e as outras abas DESTE
+   * navegador) seguem. A página também é gravada na linha ativa — é o sítio
+   * dela — e vai ao servidor como conteúdo da lista, sem mover a posição de
+   * nenhum outro navegador.
+   */
   acompanharPagina(pagina: number): void {
     if (this.pagina() === pagina) return;
     this.pagina.set(pagina);
-    this._paginaLocalAte = Date.now() + 2500;
     const ativa = this.linhaAtiva();
     if (ativa) {
       this.linhas.set(this.linhas().map(l => l.id === ativa.id ? { ...l, pagina } : l));
