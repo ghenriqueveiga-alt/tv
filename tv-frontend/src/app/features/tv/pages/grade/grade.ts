@@ -2341,18 +2341,28 @@ export class Grade implements OnInit, OnDestroy {
     };
   }
 
-  /** Botão esquerdo: ativa a linha e navega para o ao-vivo nesta aba.
-   *  Botão do meio: não intercepta — o `<a>` abre o mesmo URL em outra aba. */
+  /** Abre a tela ao-vivo da linha escolhida em uma NOVA aba do navegador,
+   *  permitindo várias instâncias simultâneas (uma por linha/dia/horário).
+   *  Botão esquerdo: abre nova aba mantendo a grade aberta.
+   *  Botão do meio: deixa o âncora agir nativamente (nova aba também). */
   assistirLinha(linha: LinhaItem, event?: MouseEvent): void {
-    if (event && event.button !== 0) return;
+    if (event && event.button !== 0) return; // botão do meio/side: comportamento nativo
     event?.preventDefault();
-    this.linhasPainel.set(false);
-    this.nowLineOverride.set(linha.slot);
-    this.linhaService.ativarLinha(linha.id);
-    // Rota canônica da linha: cada linha tem sua própria página ao-vivo.
-    void this.router.navigate(['/tv/ao-vivo/linha', linha.id], {
-      queryParams: this.linhaQueryParams(linha),
-    });
+    // Abre nova aba com o ao-vivo desta linha
+    const params = Object.entries(this.linhaQueryParams(linha))
+      .filter(([_k, v]) => v != null)
+      .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
+      .join('&');
+    const url = params ? `/tv/ao-vivo/linha/${linha.id}?${params}` : `/tv/ao-vivo/linha/${linha.id}`;
+    const janela = window.open(url, '_blank');
+    if (janela) {
+      janela.focus();
+      // Atualiza o estado local (linha fixa, página, slot) para que a nova aba
+      // possa ler da grade ou do localStorage, mas não substitui a aba atual.
+      this.linhasPainel.set(false);
+      this.nowLineOverride.set(linha.slot);
+      this.linhaService.ativarLinha(linha.id);
+    }
   }
 
   removerLinha(linha: LinhaItem): void {
