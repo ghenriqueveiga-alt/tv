@@ -28,9 +28,11 @@ export class AuthService {
     }
   }
 
-  /** Redireciona para a pagina de login do Keycloak. */
-  login(returnUrl?: string): void {
-    this.kc.login(returnUrl);
+  /** Redireciona para a pagina de login do Keycloak, passando a URL original
+   *  como redirectUri para que o Keycloak retorne ao destino desejado depois
+   *  da autenticação. */
+  login(redirectUri?: string): void {
+    this.kc.login(redirectUri ?? undefined);
   }
 
   /** Redireciona para o registro no Keycloak. */
