@@ -7,6 +7,6 @@ export const adminGuard: CanActivateFn = (_route, state) => {
   const auth = inject(AuthService);
   const router = inject(Router);
   if (auth.isAdmin()) return true;
-  if (auth.isAuthenticated()) return router.parseUrl('/');
+  if (auth.isAuthenticated()) return router.parseUrl('/tv/ao-vivo');
   return router.parseUrl('/auth/login?returnUrl=' + encodeURIComponent(state.url));
 };
