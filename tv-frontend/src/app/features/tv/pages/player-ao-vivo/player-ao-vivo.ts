@@ -79,6 +79,12 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
   private _linhaSub?: Subscription;
   private _paramSub?: Subscription;
   private _ativarTimer: any = null;
+  /**
+   * A rota escolheu a posição (linha/:id ou pagina/:pagina): nesse caso o
+   * ao-vivo NÃO segue a linha do agora — quem abriu o link mandou. Só a
+   * rota comum /tv/ao-vivo segue o relógio (ver _seguirLinhaDoAgora).
+   */
+  private _rotaFixada = false;
   /** Última página usada no cascata de deslocamentos (recalcula se mudar). */
   private _lastPagina = -1;
 
@@ -555,6 +561,31 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
     return Math.ceil(livre / 2);
   }
 
+  /**
+   * Rota comum /tv/ao-vivo: a posição é SEMPRE a da linha vermelha do agora
+   * — a criada que bate com o slot atual (HH:00/HH:30) e o dia de hoje.
+   * Enquanto houver linha no horário esta aba a segue (e troca sozinha para
+   * a do próximo horário quando o relógio virar); sem linha no horário, volta
+   * para o "agora" comum, seguindo o relógio. Rotas com linha/página na URL
+   * e o mosaico ficam de fora: ali a posição é escolhida por quem abriu.
+   */
+  private _seguirLinhaDoAgora(): void {
+    if (this.tileMode() || this._rotaFixada) return;
+    const agora = this.nowDate();
+    const slot = `${agora.getHours().toString().padStart(2, '0')}:${agora.getMinutes() < 30 ? '00' : '30'}`;
+    const dayNum = this.serverTime.ready() ? this.serverTime.getDayOfWeek() : agora.getDay();
+    const diaIdx = dayNum === 0 ? 6 : dayNum - 1;
+    const linha = this.linhaService.linhas().find(l => l.slot === slot && l.diaIdx === diaIdx);
+    if (linha) {
+      if (this.linhaService.ativaId() !== linha.id) this.linhaService.ativarLinha(linha.id);
+    } else if (this.linhaService.ativaId() !== null || this.linhaService.slot() !== null) {
+      // Horário sem linha: desfaz a posição (a que esta própria página
+      // ativou, ou uma sobra de antes) e volta a seguir o relógio. O guard
+      // evita chamar limpar() todo segundo quando já estamos no relógio.
+      this.linhaService.limpar();
+    }
+  }
+
   ngOnInit(): void {
     window.addEventListener('resize', this.aoRedimensionar);
     this.playerQuality.iniciar();
@@ -569,6 +600,7 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
     this._paramSub = this.route.paramMap.subscribe(params => {
       const linhaId = params.get('id');
       this.rotaLinhaId.set(linhaId);
+      this._rotaFixada = linhaId !== null || params.get('pagina') !== null;
       if (this._ativarTimer) { clearTimeout(this._ativarTimer); this._ativarTimer = null; }
       const q = this.route.snapshot.queryParamMap;
       if (linhaId) {
@@ -609,6 +641,9 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
           this.linhaService.fixarLinha(q.get('linha'));
         } else {
           this.linhaService.fixarLinha(null);
+          // Rota comum /tv/ao-vivo: a posição vem do relógio. Pega a linha
+          // do agora já na abertura, sem esperar o primeiro tick de 1s.
+          this._seguirLinhaDoAgora();
         }
       }
     });
@@ -619,6 +654,10 @@ export class PlayerAoVivo implements OnInit, OnDestroy {
     }
     this._timerInterval = setInterval(() => {
       this.currentTime.set(this.nowDate());
+      // A cada segundo confere se a linha do agora mudou (o relógio só vira
+      // a cada 30 min, mas uma linha criada/apagada em outra aba também
+      // precisa ser refletida aqui na hora).
+      this._seguirLinhaDoAgora();
       this.updateCurrentBloco();
       this.watchdog();
       this.tickPropaganda();
