@@ -2277,12 +2277,17 @@ export class Grade implements OnInit, OnDestroy {
     const nome = `P${pagina + 1} · ${this.diasAbrev[diaIdx]} ${slot}`;
     this.linhaService.adicionarLinha({ slot, pagina, diaIdx, cor, nome });
     this.linhasPainel.set(true);
-    const trocaPagina = pagina !== this.currentPage();
-    if (trocaPagina) this.goToPage(pagina);
-    setTimeout(() => {
-      this.cdr.detectChanges();
-      this.scrollParaSlot(slot, diaIdx);
-    }, trocaPagina ? 0 : 60);
+    // Abre o ao-vivo desta nova linha em nova aba, mantendo a grade aberta
+    const params = Object.entries({ pagina, slot, dia: diaIdx, cor, linha: this.linhaService.linhas().find(l => l.nome === nome)?.id })
+      .filter(([_k, v]) => v != null)
+      .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
+      .join('&');
+    const url = params ? `/tv/ao-vivo/linha/${this.linhaService.linhas().find(l => l.nome === nome)?.id}?${params}` : `/tv/ao-vivo/linha/${this.linhaService.linhas().find(l => l.nome === nome)?.id}`;
+    const janela = window.open(url, '_blank');
+    if (janela) {
+      janela.focus();
+    }
+    // Não navega a grade para longe; a linha fica salva no serviço e na nova aba
   }
 
   /** Criador aleatório: escolhe slot, dia, página de episódio e cor, desenha a
@@ -2297,14 +2302,19 @@ export class Grade implements OnInit, OnDestroy {
     const nome = `P${pagina + 1} · ${this.diasAbrev[diaIdx]} ${slot}`;
     this.linhaService.adicionarLinha({ slot, pagina, diaIdx, cor, nome });
     this.linhasPainel.set(true);
-    // A linha só é desenhada na página dela: leva a grade para essa página
-    // para a linha recém-criada já aparecer na grade.
-    const trocaPagina = pagina >= 0 && pagina < this.totalPages() && pagina !== this.currentPage();
-    if (trocaPagina) this.goToPage(pagina);
-    setTimeout(() => {
-      this.cdr.detectChanges();
-      this.scrollParaSlot(slot, diaIdx);
-    }, trocaPagina ? 0 : 60);
+    // Abre o ao-vivo desta nova linha em nova aba, mantendo a grade aberta
+    const linhaCriada = this.linhaService.linhas().find(l => l.nome === nome);
+    if (!linhaCriada) return;
+    const params = Object.entries({ pagina, slot, dia: diaIdx, cor, linha: linhaCriada.id })
+      .filter(([_k, v]) => v != null)
+      .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
+      .join('&');
+    const url = params ? `/tv/ao-vivo/linha/${linhaCriada.id}?${params}` : `/tv/ao-vivo/linha/${linhaCriada.id}`;
+    const janela = window.open(url, '_blank');
+    if (janela) {
+      janela.focus();
+    }
+    // Não navega a grade para longe; a linha fica salva no serviço e na nova aba
   }
 
   /** Clique na linha da lista: troca a grade para a página (episódio) da linha
