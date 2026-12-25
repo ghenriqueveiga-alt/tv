@@ -2266,7 +2266,7 @@ export class Grade implements OnInit, OnDestroy {
     const usadas = this.linhaService.linhas().map(l => l.cor);
     const cor = this.coresLinha.find(c => !usadas.includes(c))
       ?? this.coresLinha[usadas.length % this.coresLinha.length];
-    const nome = `P${pagina + 1} · ${this.diasAbrev[diaIdx]} ${slot}`;
+    const nome = `S${pagina + 1} · ${this.diasAbrev[diaIdx]} ${slot}`;
     this.linhaService.adicionarLinha({ slot, pagina, diaIdx, cor, nome });
     this.linhasPainel.set(true);
     const trocaPagina = pagina !== this.currentPage();
@@ -2286,7 +2286,7 @@ export class Grade implements OnInit, OnDestroy {
     const diaIdx = Math.floor(Math.random() * 7);
     const pagina = this.totalPages() > 0 ? Math.floor(Math.random() * this.totalPages()) : 0;
     const cor = this.coresLinha[Math.floor(Math.random() * this.coresLinha.length)];
-    const nome = `P${pagina + 1} · ${this.diasAbrev[diaIdx]} ${slot}`;
+    const nome = `S${pagina + 1} · ${this.diasAbrev[diaIdx]} ${slot}`;
     this.linhaService.adicionarLinha({ slot, pagina, diaIdx, cor, nome });
     this.linhasPainel.set(true);
     // A linha só é desenhada na página dela: leva a grade para essa página

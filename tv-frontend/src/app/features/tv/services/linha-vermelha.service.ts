@@ -114,7 +114,10 @@ export class LinhaVermelhaService implements OnDestroy {
     if (!Array.isArray(value)) return [];
     return value.filter((l: any) => l && typeof l === 'object').map((l: any) => ({
       id: String(l.id ?? this._novoId()),
-      nome: String(l.nome ?? 'Linha'),
+      // Migração: nomes antigos gerados com "P" de página (ex.: "P46 · SÁB
+      // 08:00") passam a usar "S" de semana — tanto no cache local quanto no
+      // que vem do servidor, sem precisar recriar a linha.
+      nome: String(l.nome ?? 'Linha').replace(/^P(\d+)\b/, 'S$1'),
       slot: typeof l.slot === 'string' ? l.slot : null,
       pagina: Number(l.pagina) || 0,
       diaIdx: l.diaIdx === null || l.diaIdx === undefined ? null : Number(l.diaIdx),
@@ -293,7 +296,8 @@ export class LinhaVermelhaService implements OnDestroy {
   private _nomePadrao(slot: string | null, pagina: number, diaIdx: number | null): string {
     const dias = ['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB', 'DOM'];
     const dia = diaIdx !== null && dias[diaIdx] ? dias[diaIdx] : 'HOJE';
-    return `P${pagina + 1} · ${dia} ${slot ?? ''}`.trim();
+    // "S" = semana (a página da grade é uma semana de episódios).
+    return `S${pagina + 1} · ${dia} ${slot ?? ''}`.trim();
   }
 
   /** Faz uma linha salva virar a linha que o ao-vivo segue. */
